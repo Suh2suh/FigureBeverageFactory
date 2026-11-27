@@ -71,9 +71,10 @@ namespace FBFactory
         private void InsertFigure(Beverage bottle)
         {
             // TODO : v4(what-if)에서 Develop
-            var figure = _figure.Prefab;
-            figure.transform.parent = bottle.FigureSocket;
+            GameObject figure = Instantiate(_figure.Prefab, bottle.FigureSocket);
             figure.transform.localPosition = Vector3.zero;
+            figure.transform.localRotation = Quaternion.identity;
+            bottle.SetFigure(_figure);
         }
 
         private void OnTriggerEnter(Collider other)
