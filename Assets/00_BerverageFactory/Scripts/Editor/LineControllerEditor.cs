@@ -14,10 +14,20 @@ namespace FBFactory.Editor
         }
 
         private PathSelection _pathSelection;
+        private ConnectionType _connectionType;
         private bool _isBuilding;
         private ProcessingUnit _previousUnit;
         private readonly List<Unit_ConveyerBelt> _pendingConveyers = new();
-        private readonly List<ConverterDirectionSetting> _pendingConverterDirections = new();
+        private readonly List<PendingConnection> _pendingConnections = new();
+
+        private class PendingConnection
+        {
+            public ProcessingUnit PreviousUnit;
+            public ProcessingUnit NextUnit;
+            public ConnectionType Type;
+            public List<Unit_ConveyerBelt> Conveyers = new();
+            public List<ConverterDirectionSetting> ConverterDirections = new();
+        }
 
         public override void OnInspectorGUI()
         {
@@ -27,6 +37,9 @@ namespace FBFactory.Editor
 
             if (GUILayout.Button("CollectAllProcessingUnits"))
                 lineController.CollectAllProcessingUnits();
+
+            if (GUILayout.Button("Refresh All Converter Directions"))
+                RefreshAllConverterDirections();
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Production Path Builder", EditorStyles.boldLabel);
@@ -43,8 +56,21 @@ namespace FBFactory.Editor
                     "Scene에서 Unit → Conveyor/Converter → 다음 Unit 순서로 클릭하세요.",
                     MessageType.Info);
 
+                EditorGUI.BeginDisabledGroup(_previousUnit != null);
+                _connectionType = (ConnectionType)EditorGUILayout.EnumPopup("Current Connection Type", _connectionType);
+                EditorGUI.EndDisabledGroup();
+
                 EditorGUILayout.LabelField("Previous Unit", _previousUnit == null ? "None" : _previousUnit.name);
                 EditorGUILayout.LabelField("Pending Conveyers", _pendingConveyers.Count.ToString());
+                EditorGUILayout.LabelField("Pending Connections", _pendingConnections.Count.ToString());
+
+                if (GUILayout.Button("Start New Connection"))
+                    StartNewConnection();
+
+                EditorGUI.BeginDisabledGroup(_previousUnit == null || _pendingConveyers.Count == 0);
+                if (GUILayout.Button("Complete Connection (No Next Unit)"))
+                    CompleteConnectionWithoutNextUnit();
+                EditorGUI.EndDisabledGroup();
 
                 if (GUILayout.Button("Finish Path Builder"))
                     FinishPathBuilder();
@@ -80,19 +106,30 @@ namespace FBFactory.Editor
 
         private void StartPathBuilder()
         {
+            _connectionType = ConnectionType.Production;
             _isBuilding = true;
             _previousUnit = null;
             _pendingConveyers.Clear();
-            _pendingConverterDirections.Clear();
+            _pendingConnections.Clear();
+            SceneView.RepaintAll();
+        }
+
+        private void StartNewConnection()
+        {
+            _previousUnit = null;
+            _pendingConveyers.Clear();
             SceneView.RepaintAll();
         }
 
         private void FinishPathBuilder()
         {
+            if (_pendingConnections.Count > 0)
+                ApplyPendingConnections();
+
             _isBuilding = false;
             _previousUnit = null;
             _pendingConveyers.Clear();
-            _pendingConverterDirections.Clear();
+            _pendingConnections.Clear();
             SceneView.RepaintAll();
         }
 
@@ -101,7 +138,7 @@ namespace FBFactory.Editor
             _isBuilding = false;
             _previousUnit = null;
             _pendingConveyers.Clear();
-            _pendingConverterDirections.Clear();
+            _pendingConnections.Clear();
             SceneView.RepaintAll();
         }
 
@@ -116,10 +153,31 @@ namespace FBFactory.Editor
             if (_previousUnit == processingUnit || _pendingConveyers.Count == 0)
                 return;
 
-            AddConnection(_previousUnit, processingUnit);
+            AddPendingConnection(processingUnit);
             _previousUnit = processingUnit;
             _pendingConveyers.Clear();
-            _pendingConverterDirections.Clear();
+        }
+
+        private void CompleteConnectionWithoutNextUnit()
+        {
+            AddPendingConnection(null);
+            _previousUnit = null;
+            _pendingConveyers.Clear();
+        }
+
+        private void AddPendingConnection(ProcessingUnit nextUnit)
+        {
+            _pendingConnections.Add(new PendingConnection
+            {
+                PreviousUnit = _previousUnit,
+                NextUnit = nextUnit,
+                Type = _connectionType,
+                Conveyers = new List<Unit_ConveyerBelt>(_pendingConveyers),
+                ConverterDirections = CreateConverterDirectionSettings(_pendingConveyers)
+            });
+
+            string nextUnitName = nextUnit == null ? "null" : nextUnit.name;
+            Debug.Log($"[PathBuilder] {_previousUnit.name} → {nextUnitName} Connection 임시 추가");
         }
 
         private void SelectConveyer(Unit_ConveyerBelt conveyer)
@@ -129,18 +187,83 @@ namespace FBFactory.Editor
 
             _pendingConveyers.Add(conveyer);
 
-            if (conveyer is ConverterConveyer converter)
-            {
-                _pendingConverterDirections.Add(new ConverterDirectionSetting
-                {
-                    Converter = converter,
-                    LocalDirection = GetLocalMoveDirection(converter)
-                });
-            }
         }
 
-        private void AddConnection(ProcessingUnit previousUnit, ProcessingUnit nextUnit)
+        private static List<ConverterDirectionSetting> CreateConverterDirectionSettings(
+            List<Unit_ConveyerBelt> conveyers)
         {
+            List<ConverterDirectionSetting> converterDirections = new();
+
+            for (int index = 0; index < conveyers.Count; index++)
+            {
+                if (conveyers[index] is not ConverterConveyer converter)
+                    continue;
+
+                converterDirections.Add(new ConverterDirectionSetting
+                {
+                    Converter = converter,
+                    LocalDirection = CalculateConverterLocalDirection(converter, index, conveyers)
+                });
+            }
+
+            return converterDirections;
+        }
+
+        private static Vector3 CalculateConverterLocalDirection(
+            ConverterConveyer converter,
+            int converterIndex,
+            List<Unit_ConveyerBelt> conveyers)
+        {
+            Vector3 previousWorldDirection = Vector3.zero;
+            Vector3 nextWorldDirection = Vector3.zero;
+
+            for (int index = converterIndex - 1; index >= 0; index--)
+            {
+                if (conveyers[index] is ConverterConveyer)
+                    continue;
+
+                previousWorldDirection = GetWorldMoveDirection(conveyers[index]);
+                break;
+            }
+
+            for (int index = converterIndex + 1; index < conveyers.Count; index++)
+            {
+                if (conveyers[index] is ConverterConveyer)
+                    continue;
+
+                nextWorldDirection = GetWorldMoveDirection(conveyers[index]);
+                break;
+            }
+
+            Vector3 worldDirection = previousWorldDirection + nextWorldDirection;
+            if (worldDirection.sqrMagnitude <= Mathf.Epsilon)
+            {
+                worldDirection = previousWorldDirection != Vector3.zero
+                    ? previousWorldDirection
+                    : nextWorldDirection;
+            }
+
+            if (worldDirection == Vector3.zero)
+                return GetLocalMoveDirection(converter);
+
+            return converter.transform.InverseTransformDirection(worldDirection.normalized).normalized;
+        }
+
+        private static Vector3 GetWorldMoveDirection(Unit_ConveyerBelt conveyer)
+        {
+            SerializedObject serializedConveyer = new SerializedObject(conveyer);
+            SerializedProperty directionProperty = serializedConveyer.FindProperty("_moveDirection");
+            Vector3 localDirection = directionProperty == null
+                ? Vector3.right
+                : directionProperty.vector3Value.normalized;
+
+            return conveyer.transform.TransformDirection(localDirection);
+        }
+
+        private void ApplyPendingConnections()
+        {
+            Undo.RecordObject(target, "Apply Production Path Connections");
+
             SerializedObject serializedLineController = new SerializedObject(target);
             string pathFieldName = _pathSelection == PathSelection.Normal
                 ? "_normalProductionPath"
@@ -154,30 +277,89 @@ namespace FBFactory.Editor
             }
 
             SerializedProperty connectionsProperty = pathProperty.FindPropertyRelative("Connections");
-            int connectionIndex = connectionsProperty.arraySize++;
-            SerializedProperty connectionProperty = connectionsProperty.GetArrayElementAtIndex(connectionIndex);
+            connectionsProperty.arraySize = _pendingConnections.Count;
 
-            connectionProperty.FindPropertyRelative("PrevUnit").objectReferenceValue = previousUnit;
-            connectionProperty.FindPropertyRelative("NextUnit").objectReferenceValue = nextUnit;
-            connectionProperty.FindPropertyRelative("Type").enumValueIndex = (int)ConnectionType.Production;
-
-            SerializedProperty conveyersProperty = connectionProperty.FindPropertyRelative("Conveyers");
-            conveyersProperty.arraySize = _pendingConveyers.Count;
-            for (int index = 0; index < _pendingConveyers.Count; index++)
-                conveyersProperty.GetArrayElementAtIndex(index).objectReferenceValue = _pendingConveyers[index];
-
-            SerializedProperty converterDirectionsProperty = connectionProperty.FindPropertyRelative("ConverterDirections");
-            converterDirectionsProperty.arraySize = _pendingConverterDirections.Count;
-            for (int index = 0; index < _pendingConverterDirections.Count; index++)
+            for (int connectionIndex = 0; connectionIndex < _pendingConnections.Count; connectionIndex++)
             {
-                SerializedProperty directionProperty = converterDirectionsProperty.GetArrayElementAtIndex(index);
-                directionProperty.FindPropertyRelative("Converter").objectReferenceValue = _pendingConverterDirections[index].Converter;
-                directionProperty.FindPropertyRelative("LocalDirection").vector3Value = _pendingConverterDirections[index].LocalDirection;
+                PendingConnection pendingConnection = _pendingConnections[connectionIndex];
+                SerializedProperty connectionProperty = connectionsProperty.GetArrayElementAtIndex(connectionIndex);
+                connectionProperty.FindPropertyRelative("PrevUnit").objectReferenceValue = pendingConnection.PreviousUnit;
+                connectionProperty.FindPropertyRelative("NextUnit").objectReferenceValue = pendingConnection.NextUnit;
+                connectionProperty.FindPropertyRelative("Type").enumValueIndex = (int)pendingConnection.Type;
+
+                SerializedProperty conveyersProperty = connectionProperty.FindPropertyRelative("Conveyers");
+                conveyersProperty.arraySize = pendingConnection.Conveyers.Count;
+                for (int index = 0; index < pendingConnection.Conveyers.Count; index++)
+                    conveyersProperty.GetArrayElementAtIndex(index).objectReferenceValue = pendingConnection.Conveyers[index];
+
+                SerializedProperty converterDirectionsProperty = connectionProperty.FindPropertyRelative("ConverterDirections");
+                converterDirectionsProperty.arraySize = pendingConnection.ConverterDirections.Count;
+                for (int index = 0; index < pendingConnection.ConverterDirections.Count; index++)
+                {
+                    ConverterDirectionSetting pendingDirection = pendingConnection.ConverterDirections[index];
+                    SerializedProperty directionProperty = converterDirectionsProperty.GetArrayElementAtIndex(index);
+                    directionProperty.FindPropertyRelative("Converter").objectReferenceValue = pendingDirection.Converter;
+                    directionProperty.FindPropertyRelative("LocalDirection").vector3Value = pendingDirection.LocalDirection;
+                }
             }
 
             serializedLineController.ApplyModifiedProperties();
             EditorUtility.SetDirty(target);
-            Debug.Log($"[PathBuilder] {previousUnit.name} → {nextUnit.name} Connection 추가");
+            Debug.Log($"[PathBuilder] {_pendingConnections.Count}개 Connection 적용");
+        }
+
+        private void RefreshAllConverterDirections()
+        {
+            Undo.RecordObject(target, "Refresh All Converter Directions");
+
+            SerializedObject serializedLineController = new SerializedObject(target);
+            RefreshConverterDirectionsInPath(
+                serializedLineController.FindProperty("_normalProductionPath"));
+            RefreshConverterDirectionsInPath(
+                serializedLineController.FindProperty("_figureProductionPath"));
+
+            serializedLineController.ApplyModifiedProperties();
+            EditorUtility.SetDirty(target);
+            Debug.Log("[PathBuilder] All Converter directions refreshed from Conveyers order.");
+        }
+
+        private static void RefreshConverterDirectionsInPath(SerializedProperty pathProperty)
+        {
+            if (pathProperty == null || !pathProperty.hasVisibleChildren)
+                return;
+
+            SerializedProperty connectionsProperty = pathProperty.FindPropertyRelative("Connections");
+            for (int connectionIndex = 0; connectionIndex < connectionsProperty.arraySize; connectionIndex++)
+            {
+                SerializedProperty connectionProperty = connectionsProperty.GetArrayElementAtIndex(connectionIndex);
+                SerializedProperty conveyersProperty = connectionProperty.FindPropertyRelative("Conveyers");
+                List<Unit_ConveyerBelt> conveyers = new();
+
+                for (int conveyerIndex = 0; conveyerIndex < conveyersProperty.arraySize; conveyerIndex++)
+                {
+                    Unit_ConveyerBelt conveyer = conveyersProperty
+                        .GetArrayElementAtIndex(conveyerIndex)
+                        .objectReferenceValue as Unit_ConveyerBelt;
+
+                    if (conveyer != null)
+                        conveyers.Add(conveyer);
+                }
+
+                List<ConverterDirectionSetting> converterDirections =
+                    CreateConverterDirectionSettings(conveyers);
+                SerializedProperty converterDirectionsProperty =
+                    connectionProperty.FindPropertyRelative("ConverterDirections");
+                converterDirectionsProperty.arraySize = converterDirections.Count;
+
+                for (int directionIndex = 0; directionIndex < converterDirections.Count; directionIndex++)
+                {
+                    ConverterDirectionSetting converterDirection = converterDirections[directionIndex];
+                    SerializedProperty directionProperty = converterDirectionsProperty
+                        .GetArrayElementAtIndex(directionIndex);
+                    directionProperty.FindPropertyRelative("Converter").objectReferenceValue = converterDirection.Converter;
+                    directionProperty.FindPropertyRelative("LocalDirection").vector3Value = converterDirection.LocalDirection;
+                }
+            }
         }
 
         private static Vector3 GetLocalMoveDirection(ConverterConveyer converter)
