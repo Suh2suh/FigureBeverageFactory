@@ -4151,6 +4151,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6885623919234138185, guid: 707ec94fb9617874a9034268febf718d, type: 3}
   m_PrefabInstance: {fileID: 524027186}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &524027188 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8373849972471133821, guid: 707ec94fb9617874a9034268febf718d, type: 3}
+  m_PrefabInstance: {fileID: 524027186}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b91a8e3797ebdc347bf87bce083ae02e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FBFactory.ContainerBelt
 --- !u!1 &526228755
 GameObject:
   m_ObjectHideFlags: 0
@@ -6644,6 +6655,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6885623919234138185, guid: 707ec94fb9617874a9034268febf718d, type: 3}
   m_PrefabInstance: {fileID: 836025177}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &836025179 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8373849972471133821, guid: 707ec94fb9617874a9034268febf718d, type: 3}
+  m_PrefabInstance: {fileID: 836025177}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b91a8e3797ebdc347bf87bce083ae02e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FBFactory.ContainerBelt
 --- !u!1 &844816972
 GameObject:
   m_ObjectHideFlags: 0
@@ -9861,27 +9883,44 @@ MonoBehaviour:
     - PrevUnit: {fileID: 1026410128}
       Conveyers:
       - {fileID: 1746614294}
-      - {fileID: 1187396707}
-      - {fileID: 1455066566}
       ConverterDirections: []
       NextUnit: {fileID: 1640799416}
       Type: 0
+    - PrevUnit: {fileID: 1640799416}
+      Conveyers:
+      - {fileID: 1838119994}
+      - {fileID: 1599700654}
+      - {fileID: 314256242}
+      - {fileID: 1523491750}
+      - {fileID: 1347902120}
+      - {fileID: 569794537}
+      - {fileID: 455108287}
+      - {fileID: 1922357926}
+      - {fileID: 1634428617}
+      ConverterDirections:
+      - Converter: {fileID: 1599700654}
+        LocalDirection: {x: 0.7071067, y: 0, z: -0.7071069}
+      - Converter: {fileID: 1922357926}
+        LocalDirection: {x: 0.70710677, y: 0, z: 0.70710677}
+      NextUnit: {fileID: 1310662228}
+      Type: 0
     - PrevUnit: {fileID: 1310662228}
-      Conveyers: []
+      Conveyers:
+      - {fileID: 1455066566}
       ConverterDirections: []
       NextUnit: {fileID: 698632457}
       Type: 0
     - PrevUnit: {fileID: 698632457}
       Conveyers:
-      - {fileID: 1634428617}
+      - {fileID: 1187396707}
       ConverterDirections: []
       NextUnit: {fileID: 936160105}
       Type: 0
     - PrevUnit: {fileID: 936160105}
       Conveyers:
       - {fileID: 1709117761}
-      - {fileID: 778556577}
       - {fileID: 1150829068}
+      - {fileID: 778556577}
       ConverterDirections: []
       NextUnit: {fileID: 633835886}
       Type: 0
@@ -9897,27 +9936,11 @@ MonoBehaviour:
       ConverterDirections: []
       NextUnit: {fileID: 1928308710}
       Type: 0
-    - PrevUnit: {fileID: 1640799416}
-      Conveyers:
-      - {fileID: 1838119994}
-      - {fileID: 314256242}
-      - {fileID: 1523491750}
-      - {fileID: 1347902120}
-      - {fileID: 569794537}
-      - {fileID: 455108287}
-      - {fileID: 1634428617}
-      ConverterDirections:
-      - Converter: {fileID: 1599700654}
-        LocalDirection: {x: 1, y: 0, z: -1}
-      - Converter: {fileID: 1922357926}
-        LocalDirection: {x: 1, y: 0, z: 1}
-      NextUnit: {fileID: 1310662228}
-      Type: 0
     - PrevUnit: {fileID: 1928308710}
       Conveyers:
       - {fileID: 1341925380}
       ConverterDirections: []
-      NextUnit: {fileID: 936160105}
+      NextUnit: {fileID: 0}
       Type: 0
   _figureProductionPath:
     Name: Figure Production
@@ -9937,27 +9960,56 @@ MonoBehaviour:
     - PrevUnit: {fileID: 1026410128}
       Conveyers:
       - {fileID: 1746614294}
-      - {fileID: 1187396707}
-      - {fileID: 1455066566}
       ConverterDirections: []
       NextUnit: {fileID: 1640799416}
       Type: 0
+    - PrevUnit: {fileID: 1640799416}
+      Conveyers:
+      - {fileID: 1838119994}
+      - {fileID: 1599700654}
+      - {fileID: 1242207434}
+      ConverterDirections:
+      - Converter: {fileID: 1599700654}
+        LocalDirection: {x: -0.000000119209275, y: 0, z: -1}
+      NextUnit: {fileID: 903201676}
+      Type: 0
+    - PrevUnit: {fileID: 903201676}
+      Conveyers:
+      - {fileID: 1945455928}
+      - {fileID: 250107072}
+      - {fileID: 1903457812}
+      ConverterDirections: []
+      NextUnit: {fileID: 980455973}
+      Type: 0
+    - PrevUnit: {fileID: 980455973}
+      Conveyers:
+      - {fileID: 2143481633}
+      - {fileID: 524027188}
+      - {fileID: 836025179}
+      - {fileID: 1922357926}
+      - {fileID: 1634428617}
+      ConverterDirections:
+      - Converter: {fileID: 1922357926}
+        LocalDirection: {x: 0.000000119209275, y: 0, z: 1}
+      NextUnit: {fileID: 1310662228}
+      Type: 0
     - PrevUnit: {fileID: 1310662228}
-      Conveyers: []
+      Conveyers:
+      - {fileID: 1455066566}
       ConverterDirections: []
       NextUnit: {fileID: 698632457}
       Type: 0
     - PrevUnit: {fileID: 698632457}
       Conveyers:
-      - {fileID: 1634428617}
+      - {fileID: 1187396707}
       ConverterDirections: []
       NextUnit: {fileID: 936160105}
       Type: 0
     - PrevUnit: {fileID: 936160105}
       Conveyers:
       - {fileID: 1709117761}
-      - {fileID: 778556577}
       - {fileID: 1150829068}
+      - {fileID: 778556577}
       ConverterDirections: []
       NextUnit: {fileID: 633835886}
       Type: 0
@@ -9973,46 +10025,21 @@ MonoBehaviour:
       ConverterDirections: []
       NextUnit: {fileID: 1928308710}
       Type: 0
-    - PrevUnit: {fileID: 1640799416}
-      Conveyers:
-      - {fileID: 1838119994}
-      - {fileID: 1242207434}
-      ConverterDirections:
-      - Converter: {fileID: 1599700654}
-        LocalDirection: {x: 0, y: 0, z: -1}
-      NextUnit: {fileID: 903201676}
-      Type: 0
-    - PrevUnit: {fileID: 903201676}
-      Conveyers:
-      - {fileID: 1945455928}
-      - {fileID: 250107072}
-      - {fileID: 1903457812}
-      ConverterDirections: []
-      NextUnit: {fileID: 980455973}
-      Type: 0
-    - PrevUnit: {fileID: 980455973}
-      Conveyers:
-      - {fileID: 2143481633}
-      ConverterDirections: []
-      NextUnit: {fileID: 1310662228}
-      Type: 0
-    - PrevUnit: {fileID: 980455973}
-      Conveyers:
-      - {fileID: 261027561}
-      - {fileID: 1294352596}
-      - {fileID: 294635378}
-      - {fileID: 1634428617}
-      ConverterDirections:
-      - Converter: {fileID: 1922357926}
-        LocalDirection: {x: 0, y: 0, z: 1}
-      NextUnit: {fileID: 903201676}
-      Type: 1
     - PrevUnit: {fileID: 1928308710}
       Conveyers:
       - {fileID: 1341925380}
       ConverterDirections: []
-      NextUnit: {fileID: 936160105}
+      NextUnit: {fileID: 0}
       Type: 0
+    - PrevUnit: {fileID: 980455973}
+      Conveyers:
+      - {fileID: 261027561}
+      - {fileID: 294635378}
+      - {fileID: 1294352596}
+      - {fileID: 1242207434}
+      ConverterDirections: []
+      NextUnit: {fileID: 903201676}
+      Type: 1
 --- !u!1 &1254702774
 GameObject:
   m_ObjectHideFlags: 0
