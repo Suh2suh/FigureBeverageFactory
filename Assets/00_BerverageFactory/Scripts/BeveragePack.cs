@@ -9,6 +9,7 @@ namespace FBFactory
         [SerializeField] private List<BeverageData> _beverages = new();
 
         public List<BeverageData> Beverages => _beverages;
+        public int BeverageCount => _beverages.Count;
 
 
         public void AddToPack(Beverage beverage)
