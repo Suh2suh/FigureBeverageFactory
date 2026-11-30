@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Cysharp.Threading.Tasks;
 
 namespace FBFactory
 {
@@ -42,7 +43,15 @@ namespace FBFactory
                     return;
                 }
                 RemoveIssue(UnitIssueType.DownstreamUnavailable);
+                BeveragePallet finishedPallet = (BeveragePallet)_producedProduct;
+                LineController.OnUnitMaterialProcessed(this, finishedPallet.BeverageCount);
+                LineController.ProductionOrderData productionOrderData = LineController.GetCurrentOrder(this);
+                for (int i = 0; i < finishedPallet.BeverageCount; i++)
+                    LineController.OnProductProduced(productionOrderData);
                 _producedProduct = null;
+
+                if (!CanContinueProduction())
+                    return;
             }
 
             // 다음 제품 가공 시작
@@ -92,29 +101,30 @@ namespace FBFactory
         }
 
 
-        protected override void OnAborting_PackML()
+        protected override UniTask OnAborting_PackML()
         {
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
-        protected override void OnClearing_PackML()
+        protected override UniTask OnClearing_PackML()
         {
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
-        protected override void OnResetting_PackML()
+        protected override UniTask OnResetting_PackML()
         {
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
-        protected override void OnStarting_PackML()
+        protected override UniTask OnStarting_PackML()
         {
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
-        protected override void OnStopping_PackML()
+        protected override async UniTask OnStopping_PackML()
         {
-            StateComplete();
+            _isProcessing = false;
+            await UniTask.Yield(PlayerLoopTiming.Update);
         }
     }
 }

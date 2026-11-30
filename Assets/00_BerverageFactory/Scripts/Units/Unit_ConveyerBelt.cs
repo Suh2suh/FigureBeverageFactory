@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
+using Cysharp.Threading.Tasks;
 
 namespace FBFactory
 {
@@ -27,30 +28,30 @@ namespace FBFactory
         }
 
 
-        protected override void OnResetting_PackML()
+        protected override UniTask OnResetting_PackML()
         {
             _elapsedTime = 0f;
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
-        protected override void OnStarting_PackML()
+        protected override UniTask OnStarting_PackML()
         {
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
-        protected override void OnStopping_PackML()
+        protected override async UniTask OnStopping_PackML()
         {
-            StateComplete();
+            await UniTask.Yield(PlayerLoopTiming.Update);
         }
 
-        protected override void OnAborting_PackML()
+        protected override UniTask OnAborting_PackML()
         {
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
-        protected override void OnClearing_PackML()
+        protected override UniTask OnClearing_PackML()
         {
-            StateComplete();
+            return UniTask.CompletedTask;
         }
 
         private void FixedUpdate()

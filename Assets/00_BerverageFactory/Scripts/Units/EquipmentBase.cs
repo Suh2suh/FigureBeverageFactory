@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 
 namespace FBFactory
@@ -8,6 +9,8 @@ namespace FBFactory
         [SerializeField, ReadOnly] protected PackMLMode _mode = PackMLMode.Production;
         [SerializeField, ReadOnly] protected PackMLState _state = PackMLState.Stopped;
         [SerializeField, ReadOnly] protected UnitIssueType _issue = UnitIssueType.None;
+
+        private bool _isTransitioning;
 
         public PackMLState State => _state;
 
@@ -30,61 +33,72 @@ namespace FBFactory
 
         public bool Reset_PackML()
         {
-            if (_state != PackMLState.Stopped)
+            if (_isTransitioning || _state != PackMLState.Stopped)
                 return false;
 
             _state = PackMLState.Resetting;
-            OnResetting_PackML();
+            RunTransitionAsync(OnResetting_PackML).Forget();
             return true;
         }
 
-        protected abstract void OnResetting_PackML();
+        protected abstract UniTask OnResetting_PackML();
 
         public bool Start_PackML()
         {
-            if (_state != PackMLState.Idle)
+            if (_isTransitioning || _state != PackMLState.Idle)
                 return false;
 
             _state = PackMLState.Starting;
-            OnStarting_PackML();
+            RunTransitionAsync(OnStarting_PackML).Forget();
             return true;
         }
 
-        protected abstract void OnStarting_PackML();
+        protected abstract UniTask OnStarting_PackML();
 
         public bool Stop_PackML()
         {
-            if (_state != PackMLState.Execute)
+            if (_isTransitioning || _state != PackMLState.Execute)
                 return false;
 
             _state = PackMLState.Stopping;
-            OnStopping_PackML();
+            RunTransitionAsync(OnStopping_PackML).Forget();
             return true;
         }
 
-        protected abstract void OnStopping_PackML();
+        protected abstract UniTask OnStopping_PackML();
 
         public bool Abort_PackML(UnitIssueType issueType)
         {
+            if (_isTransitioning)
+                return false;
+
             AddIssue(issueType);
             _state = PackMLState.Aborting;
-            OnAborting_PackML();
+            RunTransitionAsync(OnAborting_PackML).Forget();
             return true;
         }
 
-        protected abstract void OnAborting_PackML();
+        protected abstract UniTask OnAborting_PackML();
 
         public bool Clear_PackML()
         {
-            if (_state != PackMLState.Aborted)
+            if (_isTransitioning || _state != PackMLState.Aborted)
                 return false;
 
             _state = PackMLState.Clearing;
-            OnClearing_PackML();
+            RunTransitionAsync(OnClearing_PackML).Forget();
             return true;
         }
 
-        protected abstract void OnClearing_PackML();
+        protected abstract UniTask OnClearing_PackML();
+
+        private async UniTask RunTransitionAsync(Func<UniTask> transition)
+        {
+            _isTransitioning = true;
+            await transition();
+            _isTransitioning = false;
+            StateComplete();
+        }
 
         protected void StateComplete()
         {
