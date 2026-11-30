@@ -9,7 +9,8 @@
       "components": [
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-APL-001", "quantity": 0.5, "unit": "L" },
-        { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-APL-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -22,7 +23,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-APL-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-CAT-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-CAT-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-APL-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -35,7 +37,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-APL-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-BEAR-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-BEAR-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-APL-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -48,7 +51,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-APL-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-CROC-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-CROC-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-APL-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -61,7 +65,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-APL-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-PANDA-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-PANDA-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-APL-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -74,7 +79,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-APL-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-RABBIT-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-RABBIT-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-APL-001", "quantity": 1, "unit": "EA" }
       ]
     },
 
@@ -87,7 +93,8 @@
       "components": [
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-GRP-001", "quantity": 0.5, "unit": "L" },
-        { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-GRP-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -100,7 +107,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-GRP-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-CAT-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-CAT-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-GRP-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -113,7 +121,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-GRP-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-BEAR-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-BEAR-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-GRP-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -126,7 +135,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-GRP-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-CROC-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-CROC-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-GRP-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -139,7 +149,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-GRP-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-PANDA-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-PANDA-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-GRP-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -152,7 +163,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-GRP-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-RABBIT-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-RABBIT-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-GRP-001", "quantity": 1, "unit": "EA" }
       ]
     },
 
@@ -165,7 +177,8 @@
       "components": [
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-ORG-001", "quantity": 0.5, "unit": "L" },
-        { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-ORG-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -178,7 +191,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-ORG-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-CAT-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-CAT-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-ORG-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -191,7 +205,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-ORG-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-BEAR-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-BEAR-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-ORG-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -204,7 +219,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-ORG-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-CROC-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-CROC-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-ORG-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -217,7 +233,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-ORG-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-PANDA-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-PANDA-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-ORG-001", "quantity": 1, "unit": "EA" }
       ]
     },
     {
@@ -230,7 +247,8 @@
         { "materialId": "PET-500-STD-001", "quantity": 1, "unit": "EA" },
         { "materialId": "FILL-ORG-001", "quantity": 0.5, "unit": "L" },
         { "materialId": "CAP-STD-001", "quantity": 1, "unit": "EA" },
-        { "materialId": "FIG-RABBIT-001", "quantity": 1, "unit": "EA" }
+        { "materialId": "FIG-RABBIT-001", "quantity": 1, "unit": "EA" },
+        { "materialId": "LABEL-ORG-001", "quantity": 1, "unit": "EA" }
       ]
     }
   ]

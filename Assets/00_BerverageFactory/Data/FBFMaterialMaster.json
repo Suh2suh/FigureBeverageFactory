@@ -33,6 +33,25 @@
     },
 
     {
+      "materialId": "LABEL-APL-001",
+      "materialName": "Apple Label",
+      "materialType": "LABEL",
+      "baseUnit": "EA"
+    },
+    {
+      "materialId": "LABEL-GRP-001",
+      "materialName": "Grape Label",
+      "materialType": "LABEL",
+      "baseUnit": "EA"
+    },
+    {
+      "materialId": "LABEL-ORG-001",
+      "materialName": "Orange Label",
+      "materialType": "LABEL",
+      "baseUnit": "EA"
+    },
+
+    {
       "materialId": "FIG-CAT-001",
       "materialName": "Cat Figure",
       "materialType": "FIGURE",

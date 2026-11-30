@@ -9,6 +9,7 @@ namespace FBFactory.Editor
     {
         private const string k_bomFolder = "Assets/00_BerverageFactory/Data/BOMDefinitions";
         private const string k_materialFolder = "Assets/00_BerverageFactory/Data/MaterialDefinitions";
+        private const string k_labelMaterialPath = "Assets/00_BerverageFactory/Arts/Painkiller/Texture/Materials/Painkillers Clean With Logo.mat";
 
         private TextAsset _bomJson;
         private TextAsset _materialMasterJson;
@@ -178,7 +179,11 @@ namespace FBFactory.Editor
                     return;
                 }
 
-                asset.SetData(data.materialId, data.materialName, materialType, data.baseUnit);
+                Material unityMaterial = materialType == MaterialType.Label
+                    ? AssetDatabase.LoadAssetAtPath<Material>(k_labelMaterialPath)
+                    : null;
+
+                asset.SetData(data.materialId, data.materialName, materialType, data.baseUnit, unityMaterial);
                 EditorUtility.SetDirty(asset);
                 count++;
             }

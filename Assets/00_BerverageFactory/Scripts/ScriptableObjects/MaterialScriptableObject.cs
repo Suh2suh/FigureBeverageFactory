@@ -19,12 +19,19 @@ namespace FBFactory
         public GameObject Prefab => _prefab;
         public Material Material => _material;
 
-        public void SetData(string materialId, string materialName, MaterialType materialType, string baseUnit)
+        public void SetData(
+            string materialId,
+            string materialName,
+            MaterialType materialType,
+            string baseUnit,
+            Material material = null)
         {
             _materialId = materialId;
             _materialName = materialName;
             _materialType = materialType;
             _baseUnit = baseUnit;
+            if (material != null)
+                _material = material;
         }
     }
 }

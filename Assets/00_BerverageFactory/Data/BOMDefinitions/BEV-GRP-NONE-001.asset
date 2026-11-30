@@ -27,3 +27,6 @@ MonoBehaviour:
   - _material: {fileID: 11400000, guid: a641743441234da43b4cc820b2fbd3b7, type: 2}
     _quantity: 1
     _unit: EA
+  - _material: {fileID: 11400000, guid: 70f098d587c2aa84cbfdc2ccc7b9abe6, type: 2}
+    _quantity: 1
+    _unit: EA
