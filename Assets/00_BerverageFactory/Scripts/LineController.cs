@@ -62,6 +62,8 @@ namespace FBFactory
             public ProcessingUnit Unit;
             public ProductionOrderData ProcessingOrder;
             public ProductionOrderData ReservedOrder;
+            public ProductionOrderData PendingRouteOrder;
+            public ProductionOrderData PendingDrainOrder;
             public int ProcessedQuantity;
             public string CompletionLogOrderId;
             public PackMLState State => Unit.State;
@@ -143,6 +145,7 @@ namespace FBFactory
         {
             foreach (ProcessingUnitData processingUnitData in _unitTypeToProcessingUnitData.Values)
             {
+                TryStartPendingRouteOrder(processingUnitData);
                 LogOrderProductionFinished(processingUnitData);
 
                 if (ShouldStopAfterLastOrder(processingUnitData.Unit))
@@ -194,6 +197,8 @@ namespace FBFactory
                 processingUnitData.Unit.SetupMaterial(firstProductionOrderData.MaterialSetup);
             }
 
+            StartConveyersForOrder(firstProductionOrderData);
+
             // 1-b. 각 Unit의 ChangeOver 완료 시 해당 Unit의 Outgoing Connection을 작동
             Debug.Log($"[LineController] Waiting for first Order Unit setup...".Color(Color.blue));
         }
@@ -232,6 +237,9 @@ namespace FBFactory
             LineConnection connection = FindOutgoingConnection(processingUnit, connectionType);
 
             if (connection == null)
+                return false;
+
+            if (string.IsNullOrEmpty(material.ProductionOrderId))
                 return false;
 
             foreach (Unit_ConveyerBelt conveyer in connection.Conveyers)
@@ -328,8 +336,6 @@ namespace FBFactory
 
             ProcessingUnit processingUnit = processingUnitData.Unit;
 
-            StopOutgoingConveyersForOrder(processingUnit, processingUnitData.ProcessingOrder);
-
             if (!nextProductionOrder.UsesUnit(targetUnitType))
             {
                 string completedOrderId = processingUnitData.ProcessingOrder.OrderId;
@@ -415,17 +421,19 @@ namespace FBFactory
                 previousUnit.IsProcessing)
                 return false;
 
-            return !HasMaterialInIncomingConveyersForOrder(previousUnit, currentProductionOrder);
+            return !HasMaterialInIncomingConveyersForOrder(previousUnit, currentProductionOrder.OrderId);
         }
 
         private bool HasMaterialInIncomingConveyersForOrder(
             ProcessingUnit processingUnit,
-            ProductionOrderData productionOrderData)
+            string productionOrderId)
         {
-            foreach (LineConnection connection in GetIncomingConnections(processingUnit, productionOrderData))
+            ProductionOrderData currentProductionOrder = GetCurrentOrder(processingUnit);
+
+            foreach (LineConnection connection in GetIncomingConnections(processingUnit, currentProductionOrder))
             {
                 if (connection.Conveyers.Exists(conveyer =>
-                    conveyer.GetCapacityStatus() != CapacityState.Empty))
+                    conveyer.HasMaterialWithOrderId(productionOrderId)))
                     return true;
             }
 
@@ -449,14 +457,43 @@ namespace FBFactory
                 processingUnitData.ReservedOrder == null)
                 return;
 
+            ProductionOrderData previousOrder = processingUnitData.ProcessingOrder;
             ProductionOrderData targetOrder = processingUnitData.ReservedOrder;
             processingUnitData.ProcessingOrder = targetOrder;
             processingUnitData.ReservedOrder = null;
             processingUnitData.ProcessedQuantity = 0;
 
             Debug.Log($"[LineController] {processingUnit.name} ended changeOver for Order ID : {targetOrder.OrderId}");
+
+            if (HasOrderMaterialBeforeConverter(processingUnit, previousOrder))
+            {
+                processingUnitData.PendingRouteOrder = targetOrder;
+                processingUnitData.PendingDrainOrder = previousOrder;
+                return;
+            }
+
+            StartProcessingUnitForOrder(processingUnit, targetOrder);
+        }
+
+        private void TryStartPendingRouteOrder(ProcessingUnitData processingUnitData)
+        {
+            if (processingUnitData.PendingRouteOrder == null ||
+                HasOrderMaterialBeforeConverter(processingUnitData.Unit, processingUnitData.PendingDrainOrder))
+                return;
+
+            ProductionOrderData targetOrder = processingUnitData.PendingRouteOrder;
+            processingUnitData.PendingRouteOrder = null;
+            processingUnitData.PendingDrainOrder = null;
+            StartProcessingUnitForOrder(processingUnitData.Unit, targetOrder);
+        }
+
+        private void StartProcessingUnitForOrder(
+            ProcessingUnit processingUnit,
+            ProductionOrderData productionOrderData)
+        {
+            ApplyConverterDirectionsForOrder(processingUnit, productionOrderData);
             StartProcessingUnit(processingUnit);
-            StartOutgoingConveyersForOrder(processingUnit, targetOrder);
+            StartOutgoingConveyersForOrder(processingUnit, productionOrderData);
         }
 
         private void StartProcessingUnit(ProcessingUnit processingUnit)
@@ -553,6 +590,20 @@ namespace FBFactory
             }
         }
 
+        private void StartConveyersForOrder(ProductionOrderData productionOrderData)
+        {
+            ProductionPath productionPath = GetProductionPath(productionOrderData);
+
+            if (productionPath == null)
+                return;
+
+            foreach (LineConnection connection in productionPath.Connections)
+            {
+                StartConveyersInConnection(connection);
+                ApplyConverterDirections(connection);
+            }
+        }
+
         private void StopOutgoingConveyersForOrder(
             ProcessingUnit upstreamProcessingUnit,
             ProductionOrderData productionOrderData)
@@ -587,11 +638,55 @@ namespace FBFactory
                 conveyer.Reset_PackML();
                 conveyer.Start_PackML();
             }
+        }
 
+        private void ApplyConverterDirectionsForOrder(
+            ProcessingUnit upstreamProcessingUnit,
+            ProductionOrderData productionOrderData)
+        {
+            foreach (LineConnection connection in GetOutgoingConnections(upstreamProcessingUnit, productionOrderData))
+                ApplyConverterDirections(connection);
+        }
+
+        private void ApplyConverterDirections(LineConnection connection)
+        {
             foreach (ConverterDirectionSetting converterDirectionSetting in connection.ConverterDirections)
             {
                 converterDirectionSetting.Converter.SetMoveDirection(converterDirectionSetting.LocalDirection);
             }
+        }
+
+        private bool HasOrderMaterialBeforeConverter(
+            ProcessingUnit upstreamProcessingUnit,
+            ProductionOrderData productionOrderData)
+        {
+            if (productionOrderData == null)
+                return false;
+
+            foreach (LineConnection connection in GetOutgoingConnections(upstreamProcessingUnit, productionOrderData))
+            {
+                int converterIndex = -1;
+
+                for (int index = 0; index < connection.Conveyers.Count; index++)
+                {
+                    if (connection.Conveyers[index] is ConverterConveyer)
+                    {
+                        converterIndex = index;
+                        break;
+                    }
+                }
+
+                if (converterIndex < 0)
+                    continue;
+
+                for (int index = 0; index <= converterIndex; index++)
+                {
+                    if (connection.Conveyers[index].HasMaterialWithOrderId(productionOrderData.OrderId))
+                        return true;
+                }
+            }
+
+            return false;
         }
 
 

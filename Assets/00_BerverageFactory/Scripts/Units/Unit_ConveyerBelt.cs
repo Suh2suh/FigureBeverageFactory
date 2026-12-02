@@ -141,6 +141,20 @@ namespace FBFactory
             return _status;
         }
 
+        public bool HasMaterialWithOrderId(string productionOrderId)
+        {
+            if (string.IsNullOrEmpty(productionOrderId))
+                return false;
+
+            foreach (FactoryMaterial material in _materials)
+            {
+                if (material != null && material.ProductionOrderId == productionOrderId)
+                    return true;
+            }
+
+            return false;
+        }
+
         internal void UpdateStatus()
         {
             _capacity = CalculateCapacity(out _beltArea);
