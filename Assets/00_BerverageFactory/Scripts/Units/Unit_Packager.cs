@@ -60,6 +60,9 @@ namespace FBFactory
 
                 var package = Package(_infeedMaterials.GetRange(0, _beveragePerPack));
 
+                if (package == null)
+                    return;
+
                 _producedProduct = package;
                 _producedProduct.gameObject.SetActive(false);
                 _isProcessing = true;
@@ -76,8 +79,19 @@ namespace FBFactory
             if (materials.Count < _beveragePerPack)
                 return null;
 
+            string productionOrderId = materials[0].ProductionOrderId;
+            for (int i = 1; i < materials.Count; i++)
+            {
+                if (materials[i].ProductionOrderId == productionOrderId)
+                    continue;
+
+                Debug.LogError($"[Unit_Packager] Mixed ProductionOrderId detected while packaging at {name}.");
+                return null;
+            }
+
             var beveragePack = Instantiate(_beveragePackPrefab, transform.position, Quaternion.identity)
                    .GetComponent<BeveragePack>();
+            beveragePack.SetProductionOrderId(productionOrderId);
             beveragePack.Own(this);
             for (int i = 0; i < _beveragePerPack; i++)
             {

@@ -61,6 +61,7 @@ namespace FBFactory
 
                 _producedProduct = Instantiate(rawPET.Prefab, transform.position, Quaternion.identity)
                                    .GetComponent<Beverage>();
+                _producedProduct.SetProductionOrderId(LineController.GetCurrentOrder(this)?.OrderId);
                 _producedProduct.Own(this);
                 _producedProduct.gameObject.SetActive(false);
                 _isProcessing = true;

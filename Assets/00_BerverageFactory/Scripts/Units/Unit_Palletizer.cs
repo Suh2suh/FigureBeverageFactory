@@ -60,6 +60,9 @@ namespace FBFactory
 
                 var package = Palletize(_infeedMaterials.GetRange(0, _packPerPallet));
 
+                if (package == null)
+                    return;
+
                 _producedProduct = package;
                 _producedProduct.gameObject.SetActive(false);
                 _isProcessing = true;
@@ -76,8 +79,19 @@ namespace FBFactory
             if (materials.Count < _packPerPallet)
                 return null;
 
+            string productionOrderId = materials[0].ProductionOrderId;
+            for (int i = 1; i < materials.Count; i++)
+            {
+                if (materials[i].ProductionOrderId == productionOrderId)
+                    continue;
+
+                Debug.LogError($"[Unit_Palletizer] Mixed ProductionOrderId detected while palletizing at {name}.");
+                return null;
+            }
+
             BeveragePallet beveragePallet = Instantiate(_beveragePalletPrefab, transform.position, Quaternion.identity)
                 .GetComponent<BeveragePallet>();
+            beveragePallet.SetProductionOrderId(productionOrderId);
             beveragePallet.Own(this);
             for (int i = 0; i < _packPerPallet; i++)
             {
