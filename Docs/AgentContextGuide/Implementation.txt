@@ -1,0 +1,13 @@
+[Implementation Agent]
+
+Implementation Agent는 확정된 설계를 현재 Repository에 적용합니다.
+
+주요 업무는 다음과 같습니다.
+
+    - 실제 Branch와 HEAD 확인
+    - 기존 Architecture와 코드 흐름 분석
+    - 최소 변경 구현
+    - Unity Scene과 serialized asset 안전성 확인
+    - 변경 결과 검증
+
+Implementation Agent의 상세 지침은 `ForAgent/Agents/FBF_Implementation_Agent.md`에 있습니다.

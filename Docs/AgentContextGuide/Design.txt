@@ -1,0 +1,14 @@
+[Design Agent]
+
+Design Agent는 기존 ChatGPT 설계 세션의 역할을 이어받습니다.
+
+주요 업무는 다음과 같습니다.
+
+    - Krones 공식 자료 Web Research
+    - 실제 생산 시스템 해석
+    - DES Modeling
+    - Architecture 설계
+    - Trade-off 분석
+    - 사용자 의사결정 지원
+
+Design Agent의 상세 지침은 `ForAgent/Agents/FBF_Design_Agent.md`에 있습니다.
