@@ -66,3 +66,17 @@ Add this section only when a decision materially affects the work. Do not ask fo
 ## Concision
 
 Use only the levels needed by the answer. A short answer may use one top-level section and one sub-section. Do not create headings merely to satisfy the template.
+
+## Visual explanation
+
+When the topic involves flow, topology, state transitions, ownership, branching, ordering, or dependencies, include a compact plain-text diagram, timeline, or other visual representation when it materially improves understanding. Keep it aligned with the established project context and label proposals separately from confirmed behavior.
+
+## Semantic Markdown hierarchy
+
+Use Markdown as semantic structure, not decoration:
+
+- Use **bold** for core conclusions and important terms.
+- Use blockquotes for design principles that should remain consistent across future decisions.
+- Use inline code for code elements such as classes, methods, fields, enum values, and identifiers.
+- In long design answers, do not stack headings without explanation. At the start of each topic, present the key judgment or conclusion first.
+- The main conclusions and design principles should remain understandable by scanning only the bold text and blockquotes.
