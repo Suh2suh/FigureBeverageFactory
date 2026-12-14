@@ -48,6 +48,7 @@ namespace FBFactory
 
         public void SetLabel(Material label)
         {
+            _label = label;
             _meshRenderer.material = label;
         }
 

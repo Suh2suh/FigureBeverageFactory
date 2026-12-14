@@ -12,9 +12,25 @@ namespace FBFactory
         public int BeverageCount => _beverages.Count;
 
 
-        public void AddToPack(Beverage beverage)
+        public bool AddToPack(Beverage beverage)
         {
+            if (beverage == null || string.IsNullOrEmpty(beverage.ProductionOrderId))
+            {
+                Debug.LogError($"[{nameof(BeveragePack)}] Beverage without ProductionOrderId cannot be added. Pack={name}");
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(ProductionOrderId))
+                SetProductionOrderId(beverage.ProductionOrderId);
+
+            if (ProductionOrderId != beverage.ProductionOrderId)
+            {
+                Debug.LogError($"[{nameof(BeveragePack)}] Mixed ProductionOrderId cannot be added. Pack={name}");
+                return false;
+            }
+
             _beverages.Add(new BeverageData(beverage));
+            return true;
         }
 
 

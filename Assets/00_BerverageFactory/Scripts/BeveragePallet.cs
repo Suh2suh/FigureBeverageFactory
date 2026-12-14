@@ -24,9 +24,25 @@ namespace FBFactory
         }
 
 
-        public void AddToPallet(BeveragePack pack)
+        public bool AddToPallet(BeveragePack pack)
         {
+            if (pack == null || string.IsNullOrEmpty(pack.ProductionOrderId))
+            {
+                Debug.LogError($"[{nameof(BeveragePallet)}] BeveragePack without ProductionOrderId cannot be added. Pallet={name}");
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(ProductionOrderId))
+                SetProductionOrderId(pack.ProductionOrderId);
+
+            if (ProductionOrderId != pack.ProductionOrderId)
+            {
+                Debug.LogError($"[{nameof(BeveragePallet)}] Mixed ProductionOrderId cannot be added. Pallet={name}");
+                return false;
+            }
+
             _packs.Add(new BeveragePackData(pack));
+            return true;
         }
 
 

@@ -22,6 +22,15 @@ namespace FBFactory
 
         public void SetProductionOrderId(string productionOrderId)
         {
+            if (string.IsNullOrEmpty(productionOrderId))
+                return;
+
+            if (!string.IsNullOrEmpty(_productionOrderId) && _productionOrderId != productionOrderId)
+            {
+                Debug.LogError($"[{nameof(FactoryMaterial)}] ProductionOrderId cannot be changed after assignment. Material={name}, Current={_productionOrderId}, Requested={productionOrderId}");
+                return;
+            }
+
             _productionOrderId = productionOrderId;
         }
     }
