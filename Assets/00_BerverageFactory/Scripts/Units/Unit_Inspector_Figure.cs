@@ -74,8 +74,13 @@ namespace FBFactory
                     break;
                     case FigureInspectionResult.Fail_Incorrect:
                     {
-                        _inspection.bottle.gameObject.SetActive(true);
-                        _inspection.bottle.Rigidbody.position = _point_bottleDiscard.position;
+                        if (!LineController.TryInsertMaterial(this, _inspection.bottle, ConnectionType.Reject))
+                        {
+                            AddIssue(UnitIssueType.DownstreamUnavailable);
+                            return;
+                        }
+                        RemoveIssue(UnitIssueType.DownstreamUnavailable);
+                        LineController.OnUnitMaterialProcessed(this, 1);
                     }
                     break;
                 }

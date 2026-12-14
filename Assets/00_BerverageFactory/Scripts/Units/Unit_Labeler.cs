@@ -15,6 +15,8 @@ namespace FBFactory
         protected override float ProcessTime => 0.70f;
         protected override float ChangeoverTime => 30f;
 
+        [SerializeField, Range(0f, 1f)] private float _defectRate;
+
         protected override void OnSetupMaterial(OrderMaterialSetup materialSetup)
         {
             if (materialSetup.TryGetMaterials(MaterialType.Label, out var materials))
@@ -61,7 +63,8 @@ namespace FBFactory
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
                 _infeedMaterials.Remove(bottle);
 
-                Label(bottle);
+                if (Random.value >= _defectRate)
+                    Label(bottle);
 
                 _producedProduct = bottle;
                 _producedProduct.gameObject.SetActive(false);

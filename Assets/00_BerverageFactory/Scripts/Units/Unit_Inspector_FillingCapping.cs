@@ -59,6 +59,7 @@ namespace FBFactory
                 {
                     _inspection.bottle.gameObject.SetActive(true);
                     _inspection.bottle.Rigidbody.position = _point_bottleDiscard.position;
+                    LineController.OnProductReject(_inspection.bottle.ProductionOrderId);
                 }
                 _inspection.bottle = null;
 

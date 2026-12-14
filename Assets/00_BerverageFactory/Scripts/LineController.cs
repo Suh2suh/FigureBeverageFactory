@@ -322,6 +322,14 @@ namespace FBFactory
             MES.Instance.OnRejected(productionOrderData.OrderId);
         }
 
+        public void OnProductReject(string productionOrderId)
+        {
+            if (!_orderIdToProductionOrderData.TryGetValue(productionOrderId, out ProductionOrderData productionOrderData))
+                return;
+
+            OnProductReject(productionOrderData);
+        }
+
 
         public void ChangeOverToNextOrder(UnitType targetUnitType)
         {

@@ -19,6 +19,8 @@ namespace FBFactory
         protected override float ProcessTime => 0.70f;
         protected override float ChangeoverTime => 5f;
 
+        [SerializeField, Range(0f, 1f)] private float _defectRate;
+
         protected override void OnSetupMaterial(OrderMaterialSetup materialSetup)
         {
             // TODO: materialSetup 기반으로 Coder 재료를 설정한다.
@@ -64,7 +66,8 @@ namespace FBFactory
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
                 _infeedMaterials.Remove(bottle);
 
-                Code(bottle);
+                if (Random.value >= _defectRate)
+                    Code(bottle);
 
                 _producedProduct = bottle;
                 _producedProduct.gameObject.SetActive(false);

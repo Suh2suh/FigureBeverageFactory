@@ -14,6 +14,8 @@ namespace FBFactory
         protected override float ProcessTime => 0.83f;
         protected override float ChangeoverTime => 30f;
 
+        [SerializeField, Range(0f, 1f)] private float _defectRate;
+
         protected override void OnSetupMaterial(OrderMaterialSetup materialSetup)
         {
             // TODO: materialSetup 기반으로 Capper 재료를 설정한다.
@@ -59,7 +61,7 @@ namespace FBFactory
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
                 _infeedMaterials.Remove(bottle);
 
-                Cap(bottle);
+                Cap(bottle, UnityEngine.Random.value < _defectRate);
 
                 _producedProduct = bottle;
                 _producedProduct.gameObject.SetActive(false);
@@ -72,9 +74,10 @@ namespace FBFactory
             }
         }
 
-        private void Cap(Beverage bottle)
+        private void Cap(Beverage bottle, bool shouldCreateDefect)
         {
-            bottle.SetCapping(Quaternion.identity);
+            if (!shouldCreateDefect)
+                bottle.SetCapping(Quaternion.identity);
         }
 
         private void OnTriggerEnter(Collider other)

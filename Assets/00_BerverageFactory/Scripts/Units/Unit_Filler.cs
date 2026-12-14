@@ -14,6 +14,8 @@ namespace FBFactory
         protected override float ProcessTime => 0.81f;
         protected override float ChangeoverTime => 45f;
 
+        [SerializeField, Range(0f, 1f)] private float _defectRate;
+
         protected override void OnSetupMaterial(OrderMaterialSetup materialSetup)
         {
             if (materialSetup.TryGetMaterials(MaterialType.Filling, out var materials))
@@ -67,7 +69,7 @@ namespace FBFactory
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
                 _infeedMaterials.Remove(bottle);
 
-                Fill(bottle);
+                Fill(bottle, UnityEngine.Random.value < _defectRate);
 
                 _producedProduct = bottle;
                 _producedProduct.gameObject.SetActive(false);
@@ -80,13 +82,13 @@ namespace FBFactory
             }
         }
 
-        private void Fill(Beverage bottle)
+        private void Fill(Beverage bottle, bool shouldCreateDefect)
         {
             int fillAmount = math.max(bottle.MaxML, _fillAmount);
             // ㄴ Reason - Max - Bottle capacity를 초과한 filling이 들어갔을 경우 (what-if version scenario)
             // ㄴ TODO: 추후 what-if에서 일부 beverage는 fill less
 
-            bottle.SetFilling(_filling, fillAmount);
+            bottle.SetFilling(_filling, shouldCreateDefect ? 0 : fillAmount);
         }
 
         private void OnTriggerEnter(Collider other)

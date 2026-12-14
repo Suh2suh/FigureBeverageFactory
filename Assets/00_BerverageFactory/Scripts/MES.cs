@@ -53,12 +53,24 @@ namespace FBFactory
 
         public void OnProduced(string orderId)
         {
-            _orderStatusById[orderId].Yield++;
+            if (!_orderStatusById.TryGetValue(orderId, out OrderProductionStatus orderStatus))
+            {
+                Debug.LogError($"[{nameof(MES)}] Cannot record yield for unknown OrderId={orderId}");
+                return;
+            }
+
+            orderStatus.Yield++;
         }
 
         public void OnRejected(string orderId)
         {
-            _orderStatusById[orderId].Scrap++;
+            if (!_orderStatusById.TryGetValue(orderId, out OrderProductionStatus orderStatus))
+            {
+                Debug.LogError($"[{nameof(MES)}] Cannot record scrap for unknown OrderId={orderId}");
+                return;
+            }
+
+            orderStatus.Scrap++;
         }
     }
 

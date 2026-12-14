@@ -59,6 +59,7 @@ namespace FBFactory
                 {
                     _inspection.bottle.gameObject.SetActive(true);
                     _inspection.bottle.Rigidbody.position = _point_bottleDiscard.position;
+                    LineController.OnProductReject(_inspection.bottle.ProductionOrderId);
                 }
                 _inspection.bottle = null;
 
@@ -89,7 +90,7 @@ namespace FBFactory
 
         private bool Inspect(Beverage bottle)
         {
-            if (!bottle.Label != _labelMaterial.Material)
+            if (bottle.Label != _labelMaterial.Material)
                 return false;
             if (bottle.Code == string.Empty) // TODO: 추후 version에서 detailize - v1에서 욕심 X
                 return false;
