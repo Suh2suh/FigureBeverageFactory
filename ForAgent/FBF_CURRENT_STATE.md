@@ -23,7 +23,7 @@ V2 needs:
 - correct material flow,
 - correct multi-order transitions,
 - no order mixing/overtaking at sensitive boundaries,
-- meaningful Reject/Rework behavior,
+- meaningful Reject/Scrap behavior,
 - reliable completion/drain semantics.
 
 ## Implemented/established at last inspection
@@ -49,22 +49,21 @@ V2 needs:
 
 Re-check code because later commits may have changed these.
 
-# Design Topic 1 — Order-specific ChangeOver / Rework Drain
+# Design Topic 1 — Order-specific ChangeOver / WIP Drain
 
-## 이미 설계된 부분 (내 결정이 필요없는 부분)
+## Already designed (no user decision needed)
 - IsStarved is not an Order Drain condition.
 - Conveyor Empty is not an Order Drain condition.
 - ProductionOrderId is the provenance key.
 - ProcessingUnit must not selectively process by OrderId.
 - Unit-owned material waiting for downstream release remains WIP even if IsProcessing=false.
-- Rework must participate in old-order reachability.
-- Empty rework Conveyor does not prove no future old-order rework.
+- FigureInspector-to-FigureInserter Rework Future Arrival is removed from the V2 direction.
 
 Known issue at last inspection:
 `CanCompleteCurrentOrder()` still required `IsStarved()`, so incoming N+1 could block N→N+1 ChangeOver.
 
-## 내가 결정해야 하는 부분
-### A. "Order N이 이 Unit에서 Drain됐다"의 정확한 범위
+## User decisions needed
+### A. Exact scope of "Order N is drained for this Unit"
 
 Option 1 — Incoming only
 - Pros: simplest.
@@ -75,10 +74,10 @@ Option 2 — Unit-owned + Incoming
 - Cons: may still be early if upstream can later release N.
 
 Option 3 — Unit-owned + Incoming + Future-arrival
-- Pros: strongest semantics; handles rework.
+- Pros: strongest semantics; handles upstream future release.
 - Cons: future-arrival query must remain minimal and avoid generic graph/tracker overengineering.
 
-Current recommendation: Option 3, implemented only with minimum ProductionPath/connection/upstream state required by V2.
+Current recommendation: Option 3, implemented only with minimum ProductionPath/connection/upstream state required by V2. The Figure Rework-specific future-arrival branch is excluded because Figure Inspection Fail is now Reject/Scrap.
 
 ### B. Minimum query surface
 Decide whether V2 needs concepts similar to:
@@ -91,7 +90,7 @@ Do not build a generic material-tracking framework.
 
 # Design Topic 2 — Controlled Gap / Route Overtaking / Converter
 
-## 이미 설계된 부분 (내 결정이 필요없는 부분)
+## Already designed (no user decision needed)
 - Conveyor remains running during normal ProcessingUnit ChangeOver.
 - Converter remains order-agnostic.
 - LineController owns route/order interpretation.
@@ -101,7 +100,7 @@ Do not build a generic material-tracking framework.
 - Converter direction transition and ProcessingUnit ChangeOver are different events.
 - Source-wide hold is not automatically required.
 
-## 내가 결정해야 하는 부분
+## User decisions needed
 ### A. Where to hold First N+1
 
 Option 1 — Source Hold
@@ -125,28 +124,27 @@ Explicitly solve:
 - Normal → Normal
 - Figure → Figure
 
-Figure → Figure is sensitive because N rework can return after N+1 begins moving.
+Figure → Figure still requires boundary consideration because order-sensitive route/setup transitions remain, but not because of the removed Figure Rework loop.
 
 ### C. Future arrival at Converter/Merge
 Current-old-WIP absence is not necessarily enough if upstream can still release N.
-Reuse Topic 1's drain/reachability semantics instead of inventing a second definition.
+Reuse Topic 1's drain/reachability semantics instead of inventing a second definition. Figure Rework Future Arrival is excluded under the new V2 direction.
 
-# Design Topic 3 — Defect / Reject / Rework / Yield
+# Design Topic 3 — Defect / Reject / Scrap / Yield
 
-## 이미 설계된 부분 (내 결정이 필요없는 부분)
+## Already designed (no user decision needed)
 - Inspector detects defects; it is not the primary random defect generator.
-- Relevant production Units create defect states probabilistically.
-- Defect rate is configurable per relevant Unit.
+- Relevant production Units may create defect states; configurable defect-rate experiments are not required for V2.
 - Fill/Cap fail = Scrap.
 - Label/Code fail = Scrap.
-- Figure loop fail = Rework, not Scrap.
-- Rework retains ProductionOrderId.
+- FigureInspector fail, including NoFigure = Reject/Scrap.
+- Physical Reject and MES Scrap accounting are separate implementation concerns.
 - Unit processing count != Finished Goods count.
 
 Potential defect examples:
 Filler underfill; Capper missing/incorrect cap; FigureInserter missing/incorrect figure; Labeler missing/incorrect label; Coder missing/incorrect code.
 
-## 내가 결정해야 하는 부분
+## User decisions needed
 ### A. TargetQuantity meaning
 
 Option 1 — source/input target
@@ -174,21 +172,37 @@ Constraints:
 
 Requires user decision.
 
-### C. Rework accounting
-Define:
-- Rework != Scrap.
-- Reprocessing increases Unit workload/count.
-- Reprocessing does not increase final order target.
-- Determine how unit ProcessedQuantity participates in ChangeOver when one entity can be processed multiple times.
+### C. V2 Figure Reject accounting
+The Figure Rework loop is removed from the V2 direction. Verify separately whether physical Figure Reject and MES Scrap accounting are connected in the live Repository.
+
+# Design Topic 3-B — V4 Agent-assisted Production Quantity Planning
+
+## Existing direction (Future Scope)
+- The purpose of removing Figure Rework is to focus the long-term extension on the closed production-management loop: production → inspection reject → Reject/Scrap/Yield result accumulation → monitoring/analysis → next-order quantity planning → next production.
+- V2 establishes the Reject/Scrap DES flow and production-result semantics.
+- V3 observes and analyzes Yield/Reject/Scrap.
+- V4 experiments with What-if and production planning using accumulated production results.
+- Use prior Production Order results such as Yield, Reject, and Scrap to assist the next Order's planned production quantity.
+- The goal is to improve the probability of achieving a target Finished Goods quantity.
+- V2 must preserve meaningful result data and responsibility boundaries for later use.
+
+## Unresolved V4 research candidates
+- Average Scrap Rate vs recent Order window.
+- SKU/Recipe-specific statistics.
+- Statistical model vs rule/optimization.
+- LLM/Agent role and whether it is combined with deterministic logic.
+- Offline planning vs runtime quantity changes.
+
+Do not implement an Agent system or generic Production Policy framework in V2.
 
 # Design Topic 4 — Pack / Pallet Order Boundary
 
-## 이미 설계된 부분 (내 결정이 필요없는 부분)
+## Already designed (no user decision needed)
 - Mixed ProductionOrderId input must not silently create a mixed Pack/Pallet.
 - Flow correctness should prevent mixing upstream.
 - Mixed input should be treated as invariant violation, not normal production strategy.
 
-## 내가 결정해야 하는 부분
+## User decisions needed
 ### A. Partial final Pack/Pallet
 
 Option 1 — allow partial packaging
@@ -204,13 +218,13 @@ Exact validation point depends on final TargetQuantity semantics.
 
 # Design Topic 5 — Final Order Line Drain
 
-## 이미 설계된 부분 (내 결정이 필요없는 부분)
+## Already designed (no user decision needed)
 Unit Production Complete != Order Complete != Line Complete.
 
 Stopping outgoing Conveyor immediately when a Unit reaches its last-order target can strand WIP.
 Conveyors should remain available until final drain.
 
-## 내가 결정해야 하는 부분
+## User decisions needed
 ### A. Line Complete condition
 
 Option 1 — all Units/Conveyors empty
@@ -236,7 +250,7 @@ Inspect actual Conveyor/scene behavior during implementation; do not decide from
 - Relevant production Units did not yet have independent probabilistic defect generation.
 - Fill/Cap and Label/Code discard paths were not consistently connected to MES Scrap.
 - Source/unit target logic could stop after TargetQuantity processing even if Scrap reduced final good output.
-- Rework processing vs unit target/changeover semantics were not finalized.
+- Figure Rework Path removal and Figure Reject-to-MES Scrap connection still require live Repository verification.
 - Final-order Conveyor stop logic did not represent full line drain.
 - Flow Permission/order-boundary mechanism was not present in inspected LineConnection.
 
@@ -245,7 +259,7 @@ Re-check all of these against current HEAD before acting.
 # Recommended design dependency
 1. Order-specific WIP / Drain
 2. Controlled Gap / Order Boundary
-3. Defect / Reject / Rework / Yield
+3. Defect / Reject / Scrap / Yield
 4. Pack / Pallet boundary
 5. Final Line Drain / Stop
 
@@ -254,7 +268,7 @@ Re-check all of these against current HEAD before acting.
 - Figure → Figure
 - Figure → Normal
 - Normal → Figure
-- Figure Rework
+- Figure Reject/Scrap
 - Scrap/Reject
 - 3+ consecutive orders
 
@@ -263,7 +277,7 @@ Verify:
 - no order mixing/overtaking,
 - no wrong ChangeOver,
 - no wrong Converter direction,
-- Rework works,
+- Figure Reject/Scrap works,
 - Scrap accounting works,
 - ProductionOrderId persists,
 - no mixed Pack/Pallet,
@@ -276,4 +290,4 @@ Define exactly:
 
 > What proves that Order N is drained for a specific ProcessingUnit?
 
-Resolve Unit-owned N, incoming N, upstream releasable N, and future Rework N before mechanically replacing `IsStarved()`.
+Resolve Unit-owned N, incoming N, and upstream releasable N before mechanically replacing `IsStarved()`. Do not add the removed Figure Rework Future Arrival branch.
