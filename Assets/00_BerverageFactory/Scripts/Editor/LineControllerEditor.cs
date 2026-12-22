@@ -1,12 +1,23 @@
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using System.Collections.Generic;
+using System.IO;
+using UnityEngine.SceneManagement;
 
 namespace FBFactory.Editor
 {
     [CustomEditor(typeof(LineController))]
     public class LineControllerEditor : UnityEditor.Editor
     {
+        private enum ProductionPathStatus
+        {
+            Missing,
+            UpToDate,
+            UpdateRequired,
+            Error
+        }
+
         private enum PathSelection
         {
             Normal,
@@ -19,6 +30,11 @@ namespace FBFactory.Editor
         private ProcessingUnit _previousUnit;
         private readonly List<Unit_ConveyerBelt> _pendingConveyers = new();
         private readonly List<PendingConnection> _pendingConnections = new();
+        private ProductionPathStatus _productionPathStatus;
+        private string _productionPathStatusMessage = "Checking production path file...";
+        private double _nextStatusCheckTime;
+        private bool _statusCheckScheduled;
+        private const double k_statusCheckIntervalSeconds = 5.0;
 
         private class PendingConnection
         {
@@ -34,6 +50,8 @@ namespace FBFactory.Editor
             DrawDefaultInspector();
 
             LineController lineController = (LineController)target;
+
+            DrawProductionPathExport(lineController);
 
             if (GUILayout.Button("CollectAllProcessingUnits"))
                 lineController.CollectAllProcessingUnits();
@@ -80,7 +98,161 @@ namespace FBFactory.Editor
             }
 
             if (GUI.changed)
+            {
+                ScheduleStatusCheck();
                 SceneView.RepaintAll();
+            }
+        }
+
+        private void OnEnable()
+        {
+            Undo.undoRedoPerformed += ScheduleStatusCheck;
+            EditorApplication.hierarchyChanged += ScheduleStatusCheck;
+            EditorApplication.projectChanged += ScheduleStatusCheck;
+            EditorApplication.update += CheckProductionPathStatusPeriodically;
+            EditorSceneManager.sceneSaved += OnSceneSaved;
+            RefreshProductionPathStatus();
+        }
+
+        private void OnDisable()
+        {
+            Undo.undoRedoPerformed -= ScheduleStatusCheck;
+            EditorApplication.hierarchyChanged -= ScheduleStatusCheck;
+            EditorApplication.projectChanged -= ScheduleStatusCheck;
+            EditorApplication.update -= CheckProductionPathStatusPeriodically;
+            EditorSceneManager.sceneSaved -= OnSceneSaved;
+            EditorApplication.delayCall -= RunScheduledStatusCheck;
+            _statusCheckScheduled = false;
+        }
+
+        private void DrawProductionPathExport(LineController lineController)
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Production Path Markdown", EditorStyles.boldLabel);
+
+            MessageType messageType = _productionPathStatus switch
+            {
+                ProductionPathStatus.Missing => MessageType.Warning,
+                ProductionPathStatus.UpToDate => MessageType.Info,
+                ProductionPathStatus.UpdateRequired => MessageType.Warning,
+                _ => MessageType.Error
+            };
+            EditorGUILayout.HelpBox(_productionPathStatusMessage, messageType);
+
+            if (lineController.gameObject.scene.isDirty)
+            {
+                EditorGUILayout.HelpBox(
+                    "The active Scene has unsaved changes. The export uses the current in-memory Scene and will not save the Scene.",
+                    MessageType.Warning);
+            }
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Check Path Markdown"))
+                RefreshProductionPathStatus();
+
+            Color previousColor = GUI.backgroundColor;
+            if (_productionPathStatus == ProductionPathStatus.Missing ||
+                _productionPathStatus == ProductionPathStatus.UpdateRequired ||
+                _productionPathStatus == ProductionPathStatus.Error)
+            {
+                GUI.backgroundColor = new Color(1f, 0.72f, 0.28f);
+            }
+
+            try
+            {
+                if (GUILayout.Button("Update Path Data for Agents"))
+                    WriteProductionPathMarkdown(lineController);
+            }
+            finally
+            {
+                GUI.backgroundColor = previousColor;
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+
+        private void WriteProductionPathMarkdown(LineController lineController)
+        {
+            try
+            {
+                string content = ProductionPathMarkdownExporter.BuildContent(lineController);
+                bool wasWritten = ProductionPathMarkdownExporter.WriteIfChanged(content);
+                RefreshProductionPathStatus();
+                Debug.Log(wasWritten
+                    ? $"Production path Markdown updated: {ProductionPathMarkdownExporter.OutputPath}"
+                    : $"Production path Markdown is already current: {ProductionPathMarkdownExporter.OutputPath}",
+                    lineController);
+            }
+            catch (System.Exception exception)
+            {
+                _productionPathStatus = ProductionPathStatus.Error;
+                _productionPathStatusMessage = $"Could not update the production path Markdown: {exception.Message}";
+                Repaint();
+                Debug.LogError(_productionPathStatusMessage, lineController);
+            }
+        }
+
+        private void RefreshProductionPathStatus()
+        {
+            _nextStatusCheckTime = EditorApplication.timeSinceStartup + k_statusCheckIntervalSeconds;
+
+            if (target is not LineController lineController)
+                return;
+
+            try
+            {
+                string outputPath = ProductionPathMarkdownExporter.GetAbsoluteOutputPath();
+                if (!File.Exists(outputPath))
+                {
+                    _productionPathStatus = ProductionPathStatus.Missing;
+                    _productionPathStatusMessage = $"Path Markdown is missing: {ProductionPathMarkdownExporter.OutputPath}";
+                }
+                else
+                {
+                    string currentContent = ProductionPathMarkdownExporter.BuildContent(lineController);
+                    string savedContent = File.ReadAllText(outputPath);
+                    bool isUpToDate = string.Equals(currentContent, savedContent, System.StringComparison.Ordinal);
+                    _productionPathStatus = isUpToDate
+                        ? ProductionPathStatus.UpToDate
+                        : ProductionPathStatus.UpdateRequired;
+                    _productionPathStatusMessage = isUpToDate
+                        ? $"Path Markdown is up to date: {ProductionPathMarkdownExporter.OutputPath}"
+                        : $"Path Markdown needs an update: {ProductionPathMarkdownExporter.OutputPath}";
+                }
+            }
+            catch (System.Exception exception)
+            {
+                _productionPathStatus = ProductionPathStatus.Error;
+                _productionPathStatusMessage = $"Could not check the production path Markdown: {exception.Message}";
+            }
+
+            Repaint();
+        }
+
+        private void ScheduleStatusCheck()
+        {
+            if (_statusCheckScheduled)
+                return;
+
+            _statusCheckScheduled = true;
+            EditorApplication.delayCall += RunScheduledStatusCheck;
+        }
+
+        private void RunScheduledStatusCheck()
+        {
+            EditorApplication.delayCall -= RunScheduledStatusCheck;
+            _statusCheckScheduled = false;
+            RefreshProductionPathStatus();
+        }
+
+        private void CheckProductionPathStatusPeriodically()
+        {
+            if (EditorApplication.timeSinceStartup >= _nextStatusCheckTime)
+                RefreshProductionPathStatus();
+        }
+
+        private void OnSceneSaved(Scene savedScene)
+        {
+            ScheduleStatusCheck();
         }
 
         private void OnSceneGUI()
