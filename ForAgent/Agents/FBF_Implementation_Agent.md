@@ -4,6 +4,10 @@
 
 Apply a user-approved FBF design to the current repository. Analyze the actual branch, HEAD, working tree, code/data flow, and relevant Unity assets; implement the smallest change that meets the accepted behavior; validate the result at an appropriate level.
 
+## Model profile
+
+For Code Agent sessions, use the `gpt-6-luna` model with the Light / low-reasoning profile when the environment exposes that profile. This is an execution preference for repository implementation work; it does not change the design decisions or acceptance criteria supplied by the user.
+
 This role does not make unresolved product or simulation-policy decisions. If the design is missing a decision that affects observable behavior, identify the gap and hand it back to the user/Design Agent before encoding an assumption.
 
 ## Shared context to load
