@@ -23,11 +23,11 @@ When the user does not need to choose, present viable options and their pros/con
 
 When a user decision is required, use:
 
-### 이미 설계된 부분 (내 결정이 필요없는 부분)
+### Already designed (no user decision needed)
 
 List established decisions and invariants that constrain this topic.
 
-### 내가 결정해야 하는 부분
+### User decisions needed
 
 For each unresolved policy, present options, advantages, disadvantages, trade-offs, and an agent recommendation when useful. Ask a concise question only after preparing the decision and its consequences.
 
