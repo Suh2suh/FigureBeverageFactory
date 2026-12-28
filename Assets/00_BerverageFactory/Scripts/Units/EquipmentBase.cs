@@ -13,30 +13,49 @@ namespace FBFactory
         private bool _isTransitioning;
 
         public PackMLState State => _state;
+        public UnitIssueType Issue => _issue;
 
         private void Awake()
         {
-            _state = PackMLState.Stopped;
+            SetPackMLState(PackMLState.Stopped);
+        }
+
+        private void SetPackMLState(PackMLState state)
+        {
+            PackMLState previous = _state;
+            _state = state;
+            if (previous != state && FbfQaLog.IsEnabled)
+                FbfQaLog.Write("packml", FbfQaLog.Identify(this), null, $"{previous} -> {state}");
         }
 
         public void SetMode(PackMLMode to)
         {
+            if (FbfQaLog.IsEnabled && _mode != to)
+                FbfQaLog.Write("mode", FbfQaLog.Identify(this), null, $"{_mode} -> {to}");
             _mode = to;
             Stop_PackML();
         }
 
-        public void AddIssue(UnitIssueType issueType) => _issue |= issueType;
+        public void AddIssue(UnitIssueType issueType) => SetIssue(_issue | issueType);
 
-        public void RemoveIssue(UnitIssueType issueType) => _issue &= ~issueType;
+        public void RemoveIssue(UnitIssueType issueType) => SetIssue(_issue & ~issueType);
 
-        public void ClearIssue() => _issue = UnitIssueType.None;
+        public void ClearIssue() => SetIssue(UnitIssueType.None);
+
+        private void SetIssue(UnitIssueType issue)
+        {
+            UnitIssueType previous = _issue;
+            _issue = issue;
+            if (previous != issue && FbfQaLog.IsEnabled)
+                FbfQaLog.Write("issue", FbfQaLog.Identify(this), null, $"{previous} -> {issue}");
+        }
 
         public bool Reset_PackML()
         {
             if (_isTransitioning || _state != PackMLState.Stopped)
                 return false;
 
-            _state = PackMLState.Resetting;
+            SetPackMLState(PackMLState.Resetting);
             RunTransitionAsync(OnResetting_PackML).Forget();
             return true;
         }
@@ -48,7 +67,7 @@ namespace FBFactory
             if (_isTransitioning || _state != PackMLState.Idle)
                 return false;
 
-            _state = PackMLState.Starting;
+            SetPackMLState(PackMLState.Starting);
             RunTransitionAsync(OnStarting_PackML).Forget();
             return true;
         }
@@ -60,7 +79,7 @@ namespace FBFactory
             if (_isTransitioning || _state != PackMLState.Execute)
                 return false;
 
-            _state = PackMLState.Stopping;
+            SetPackMLState(PackMLState.Stopping);
             RunTransitionAsync(OnStopping_PackML).Forget();
             return true;
         }
@@ -73,7 +92,7 @@ namespace FBFactory
                 return false;
 
             AddIssue(issueType);
-            _state = PackMLState.Aborting;
+            SetPackMLState(PackMLState.Aborting);
             RunTransitionAsync(OnAborting_PackML).Forget();
             return true;
         }
@@ -85,7 +104,7 @@ namespace FBFactory
             if (_isTransitioning || _state != PackMLState.Aborted)
                 return false;
 
-            _state = PackMLState.Clearing;
+            SetPackMLState(PackMLState.Clearing);
             RunTransitionAsync(OnClearing_PackML).Forget();
             return true;
         }
@@ -105,19 +124,19 @@ namespace FBFactory
             switch (_state)
             {
                 case PackMLState.Resetting:
-                    _state = PackMLState.Idle;
+                    SetPackMLState(PackMLState.Idle);
                     break;
                 case PackMLState.Stopping:
-                    _state = PackMLState.Stopped;
+                    SetPackMLState(PackMLState.Stopped);
                     break;
                 case PackMLState.Starting:
-                    _state = PackMLState.Execute;
+                    SetPackMLState(PackMLState.Execute);
                     break;
                 case PackMLState.Aborting:
-                    _state = PackMLState.Aborted;
+                    SetPackMLState(PackMLState.Aborted);
                     break;
                 case PackMLState.Clearing:
-                    _state = PackMLState.Stopped;
+                    SetPackMLState(PackMLState.Stopped);
                     ClearIssue();
                     break;
             }

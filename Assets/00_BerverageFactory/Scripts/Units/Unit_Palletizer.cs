@@ -6,6 +6,13 @@ namespace FBFactory
 {
     public class Unit_Palletizer : ProcessingUnit
     {
+        internal override void WriteQaMaterials()
+        {
+            WriteQaQueue("infeed", _infeedMaterials);
+            WriteQaMaterial("output", _producedProduct);
+            WriteQaQueue("retained", _retainedPacks);
+        }
+
         public override UnitType UnitType => UnitType.Palletizer;
         public override bool IsProcessing => _isProcessing;
 
@@ -21,6 +28,7 @@ namespace FBFactory
         [SerializeField] private GameObject _beveragePalletPrefab;
 
         private readonly List<BeveragePack> _infeedMaterials = new();
+        private readonly List<BeveragePack> _retainedPacks = new();
         private float _processCompleteTime = 0f;
         private FactoryMaterial _producedProduct;
 
@@ -31,7 +39,7 @@ namespace FBFactory
             if (_isProcessing)
             {
                 if (Time.time >= _processCompleteTime)
-                    _isProcessing = false;
+                    SetProcessing(ref _isProcessing, false);
                 else
                     return;
             }
@@ -56,16 +64,23 @@ namespace FBFactory
             bool hasEnoughMaterials = (_infeedMaterials.Count >= _packPerPallet);
             if (hasEnoughMaterials)
             {
+                List<BeveragePack> candidateMaterials = _infeedMaterials.GetRange(0, _packPerPallet);
+                foreach (BeveragePack beveragePack in candidateMaterials)
+                {
+                    if (!LineController.CanProcessMaterial(this, beveragePack))
+                        return;
+                }
+
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
 
-                var package = Palletize(_infeedMaterials.GetRange(0, _packPerPallet));
+                var package = Palletize(candidateMaterials);
 
                 if (package == null)
                     return;
 
                 _producedProduct = package;
                 _producedProduct.gameObject.SetActive(false);
-                _isProcessing = true;
+                SetProcessing(ref _isProcessing, true);
                 _processCompleteTime = Time.time + ProcessTime;
             }
             else
@@ -76,21 +91,30 @@ namespace FBFactory
 
         private BeveragePallet Palletize(List<BeveragePack> materials)
         {
-            if (materials.Count < _packPerPallet)
+            if (materials == null || materials.Count < _packPerPallet)
                 return null;
 
-            string productionOrderId = materials[0].ProductionOrderId;
+            BeveragePack firstPack = materials[0];
+            if (firstPack == null || string.IsNullOrEmpty(firstPack.ProductionOrderId))
+                return null;
+
+            string productionOrderId = firstPack.ProductionOrderId;
             for (int i = 1; i < materials.Count; i++)
             {
-                if (materials[i].ProductionOrderId == productionOrderId)
+                if (materials[i] != null && materials[i].ProductionOrderId == productionOrderId)
                     continue;
 
                 Debug.LogError($"[Unit_Palletizer] Mixed ProductionOrderId detected while palletizing at {name}.");
                 return null;
             }
 
+            if (_beveragePalletPrefab == null)
+                return null;
+
             BeveragePallet beveragePallet = Instantiate(_beveragePalletPrefab, transform.position, Quaternion.identity)
                 .GetComponent<BeveragePallet>();
+            if (beveragePallet == null)
+                return null;
             beveragePallet.SetProductionOrderId(productionOrderId);
             beveragePallet.Own(this);
             for (int i = 0; i < _packPerPallet; i++)
@@ -99,30 +123,76 @@ namespace FBFactory
                 beveragePallet.AddToPallet(beveragePack);
 
                 _infeedMaterials.RemoveAt(0);
+                if (FbfQaLog.IsEnabled)
+                    FbfQaLog.MaterialEvent("material-palletized", beveragePack, $"into={FbfQaLog.Identify(beveragePallet)}");
                 Destroy(beveragePack.gameObject);
             }
             return beveragePallet;
         }
 
-        private void OnTriggerEnter(Collider other)
+        public override bool HasOwnedMaterialWithOrderId(string productionOrderId)
         {
-            BeveragePack beveragePack = other.GetComponentInChildren<BeveragePack>();
+            if (_producedProduct != null &&
+                _producedProduct.ProductionOrderId == productionOrderId)
+                return true;
 
-            if (beveragePack != null && !_infeedMaterials.Contains(beveragePack))
+            foreach (BeveragePack beveragePack in _infeedMaterials)
             {
-                _infeedMaterials.Add(beveragePack);
+                if (beveragePack != null && beveragePack.ProductionOrderId == productionOrderId)
+                    return true;
+            }
+
+            return false;
+        }
+
+        public IReadOnlyList<BeveragePack> RetainedPacks => _retainedPacks;
+
+        public void TryRetainResidualMaterialsForOrder(string productionOrderId)
+        {
+            if (_isProcessing || _producedProduct != null ||
+                _infeedMaterials.Count <= 0 || _infeedMaterials.Count >= _packPerPallet)
+                return;
+
+            for (int index = _infeedMaterials.Count - 1; index >= 0; index--)
+            {
+                BeveragePack beveragePack = _infeedMaterials[index];
+                if (beveragePack == null || beveragePack.ProductionOrderId != productionOrderId)
+                    continue;
+
+                _retainedPacks.Add(beveragePack);
+                if (FbfQaLog.IsEnabled)
+                    FbfQaLog.MaterialEvent("material-retained", beveragePack, $"unit={FbfQaLog.Identify(this)}");
+                _infeedMaterials.RemoveAt(index);
+                beveragePack.gameObject.SetActive(false);
             }
         }
 
-
-        private void OnTriggerExit(Collider other)
+        private void OnTriggerEnter(Collider other)
         {
-            BeveragePack beveragePack = other.GetComponentInChildren<BeveragePack>();
-
-            if (beveragePack != null)
-                _infeedMaterials.Remove(beveragePack);
+            TryAcceptInfeed(other);
         }
 
+        private void OnTriggerStay(Collider other)
+        {
+            TryAcceptInfeed(other);
+        }
+
+        private void TryAcceptInfeed(Collider other)
+        {
+            if (_mode != PackMLMode.Production || _packPerPallet <= 0 || _infeedMaterials.Count >= _packPerPallet ||
+                other.attachedRigidbody == null)
+                return;
+
+            BeveragePack beveragePack = other.attachedRigidbody.GetComponent<BeveragePack>();
+            if (beveragePack == null || !beveragePack.gameObject.activeInHierarchy ||
+                _infeedMaterials.Contains(beveragePack) || _retainedPacks.Contains(beveragePack) ||
+                LineController == null || !LineController.CanAcceptInfeedMaterial(this, beveragePack))
+                return;
+
+            beveragePack.Own(this);
+            _infeedMaterials.Add(beveragePack);
+            beveragePack.gameObject.SetActive(false);
+        }
 
         protected override UniTask OnAborting_PackML()
         {
@@ -146,7 +216,7 @@ namespace FBFactory
 
         protected override async UniTask OnStopping_PackML()
         {
-            _isProcessing = false;
+            SetProcessing(ref _isProcessing, false);
             await UniTask.Yield(PlayerLoopTiming.Update);
         }
     }

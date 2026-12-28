@@ -9,6 +9,11 @@ namespace FBFactory
     /// </summary>
     public class Unit_BlowModular : ProcessingUnit
     {
+        internal override void WriteQaMaterials()
+        {
+            WriteQaMaterial("output", _producedProduct);
+        }
+
         public override UnitType UnitType => UnitType.BlowModular;
         public override bool IsProcessing => _isProcessing;
 
@@ -26,6 +31,13 @@ namespace FBFactory
         private float _processCompleteTime = 0f;
         private FactoryMaterial _producedProduct = null;
 
+        public override bool HasOwnedMaterialWithOrderId(string productionOrderId)
+        {
+            return !string.IsNullOrEmpty(productionOrderId) &&
+                   _producedProduct != null &&
+                   _producedProduct.ProductionOrderId == productionOrderId;
+        }
+
 
         protected override void ExecuteProduction()
         {
@@ -33,7 +45,7 @@ namespace FBFactory
             if (_isProcessing)
             {
                 if (Time.time >= _processCompleteTime)
-                    _isProcessing = false;
+                    SetProcessing(ref _isProcessing, false);
                 else
                     return;
             }
@@ -64,7 +76,7 @@ namespace FBFactory
                 _producedProduct.SetProductionOrderId(LineController.GetCurrentOrder(this)?.OrderId);
                 _producedProduct.Own(this);
                 _producedProduct.gameObject.SetActive(false);
-                _isProcessing = true;
+                SetProcessing(ref _isProcessing, true);
                 _processCompleteTime = Time.time + ProcessTime;
             }
             else
@@ -88,7 +100,7 @@ namespace FBFactory
 
         protected override async UniTask OnStopping_PackML()
         {
-            _isProcessing = false;
+            SetProcessing(ref _isProcessing, false);
             await UniTask.Yield(PlayerLoopTiming.Update);
         }
 

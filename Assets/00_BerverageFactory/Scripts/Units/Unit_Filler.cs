@@ -8,6 +8,12 @@ namespace FBFactory
 {
     public class Unit_Filler : ProcessingUnit
     {
+        internal override void WriteQaMaterials()
+        {
+            WriteQaQueue("infeed", _infeedMaterials);
+            WriteQaMaterial("output", _producedProduct);
+        }
+
         public override UnitType UnitType => UnitType.Filler;
         public override bool IsProcessing => _isProcessing;
 
@@ -33,6 +39,23 @@ namespace FBFactory
         private MaterialScriptableObject _filling;
         private int _fillAmount = 0;
 
+        public override bool HasOwnedMaterialWithOrderId(string productionOrderId)
+        {
+            if (string.IsNullOrEmpty(productionOrderId))
+                return false;
+
+            if (_producedProduct != null && _producedProduct.ProductionOrderId == productionOrderId)
+                return true;
+
+            foreach (Beverage beverage in _infeedMaterials)
+            {
+                if (beverage != null && beverage.ProductionOrderId == productionOrderId)
+                    return true;
+            }
+
+            return false;
+        }
+
 
         protected override void ExecuteProduction()
         {
@@ -40,7 +63,7 @@ namespace FBFactory
             if (_isProcessing)
             {
                 if (Time.time >= _processCompleteTime)
-                    _isProcessing = false;
+                    SetProcessing(ref _isProcessing, false);
                 else
                     return;
             }
@@ -66,14 +89,18 @@ namespace FBFactory
             Beverage bottle = (_infeedMaterials.Count > 0 ? _infeedMaterials[0] : null);
             if (bottle)
             {
+                if (!LineController.CanProcessMaterial(this, bottle))
+                    return;
+
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
                 _infeedMaterials.Remove(bottle);
 
-                Fill(bottle, UnityEngine.Random.value < _defectRate);
+                bool shouldCreateDefect = _defectRate >= 1f || UnityEngine.Random.value < _defectRate;
+                Fill(bottle, shouldCreateDefect);
 
                 _producedProduct = bottle;
                 _producedProduct.gameObject.SetActive(false);
-                _isProcessing = true;
+                SetProcessing(ref _isProcessing, true);
                 _processCompleteTime = Time.time + ProcessTime;
             }
             else
@@ -101,6 +128,13 @@ namespace FBFactory
             }
         }
 
+        private void OnTriggerExit(Collider other)
+        {
+            Beverage beverage = other.transform.GetComponentInChildren<Beverage>();
+            if (beverage != null && _infeedMaterials.Contains(beverage) && CanReleaseInfeedMaterial(beverage))
+                _infeedMaterials.Remove(beverage);
+        }
+
 
         protected override UniTask OnAborting_PackML()
         {
@@ -125,7 +159,7 @@ namespace FBFactory
 
         protected override async UniTask OnStopping_PackML()
         {
-            _isProcessing = false;
+            SetProcessing(ref _isProcessing, false);
             await UniTask.Yield(PlayerLoopTiming.Update);
         }
 

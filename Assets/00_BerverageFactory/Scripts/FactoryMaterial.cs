@@ -17,7 +17,10 @@ namespace FBFactory
 
         public void Own(EquipmentBase owner)
         {
+            EquipmentBase previousOwner = _owner;
             _owner = owner;
+            if (previousOwner != owner && FbfQaLog.IsEnabled)
+                FbfQaLog.MaterialEvent("transfer", this, $"from={FbfQaLog.Identify(previousOwner)} to={FbfQaLog.Identify(owner)}");
         }
 
         public void SetProductionOrderId(string productionOrderId)
@@ -31,7 +34,10 @@ namespace FBFactory
                 return;
             }
 
+            bool wasUnassigned = string.IsNullOrEmpty(_productionOrderId);
             _productionOrderId = productionOrderId;
+            if (wasUnassigned && FbfQaLog.IsEnabled)
+                FbfQaLog.MaterialEvent("provenance", this, null);
         }
     }
 }

@@ -37,8 +37,11 @@ namespace FBFactory
                 OrderProductionStatus orderStatus = new()
                 {
                     Order = orderData,
+                    SourceReleased = 0,
                     Yield = 0,
                     Scrap = 0,
+                    Retained = 0,
+                    HasQuantityMismatch = false,
                 };
 
                 _orderStatus.Add(orderStatus);
@@ -60,6 +63,8 @@ namespace FBFactory
             }
 
             orderStatus.Yield++;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("yield", nameof(MES), orderId, $"total={orderStatus.Yield}");
         }
 
         public void OnRejected(string orderId)
@@ -71,6 +76,105 @@ namespace FBFactory
             }
 
             orderStatus.Scrap++;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("scrap", nameof(MES), orderId, $"total={orderStatus.Scrap}");
+        }
+
+        public void RecordSourceReleased(string orderId, int bottleCount)
+        {
+            if (bottleCount <= 0 || !TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus))
+                return;
+
+            orderStatus.SourceReleased += bottleCount;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("source-released", nameof(MES), orderId, $"total={orderStatus.SourceReleased}");
+        }
+
+        public void RecordRetained(string orderId, int bottleCount)
+        {
+            if (bottleCount <= 0 || !TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus))
+                return;
+
+            orderStatus.Retained += bottleCount;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("retained", nameof(MES), orderId, $"total={orderStatus.Retained}");
+        }
+
+        public int GetSourceReleasedCount(string orderId)
+        {
+            return TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus)
+                ? orderStatus.SourceReleased
+                : 0;
+        }
+
+        internal void WriteQaSnapshot()
+        {
+            foreach (var orderStatus in _orderStatusById.Values)
+                FbfQaLog.Write("snapshot-mes", nameof(MES), orderStatus.Order.OrderId,
+                    $"source={orderStatus.SourceReleased} yield={orderStatus.Yield} scrap={orderStatus.Scrap} retained={orderStatus.Retained} mismatch={orderStatus.HasQuantityMismatch}");
+        }
+
+        public int GetFinishedGoodsCount(string orderId)
+        {
+            return TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus)
+                ? orderStatus.Yield
+                : 0;
+        }
+
+        public int GetScrapCount(string orderId)
+        {
+            return TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus)
+                ? orderStatus.Scrap
+                : 0;
+        }
+
+        public int GetRetainedCount(string orderId)
+        {
+            return TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus)
+                ? orderStatus.Retained
+                : 0;
+        }
+
+        public bool EvaluateQuantityMismatchAfterDrain(string orderId)
+        {
+            if (!TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus))
+                return false;
+
+            bool hasQuantityMismatch =
+                orderStatus.Yield + orderStatus.Scrap + orderStatus.Retained != orderStatus.SourceReleased;
+
+            if (hasQuantityMismatch && !orderStatus.HasQuantityMismatch)
+            {
+                Debug.LogError(
+                    $"[{nameof(MES)}] Quantity mismatch for OrderId={orderId}: " +
+                    $"sourceReleased={orderStatus.SourceReleased}, finishedGoods={orderStatus.Yield}, " +
+                    $"scrap={orderStatus.Scrap}, retained={orderStatus.Retained}");
+            }
+
+            if (FbfQaLog.IsEnabled && hasQuantityMismatch && !orderStatus.HasQuantityMismatch)
+                FbfQaLog.Write("quantity-mismatch", nameof(MES), orderId,
+                    $"source={orderStatus.SourceReleased} yield={orderStatus.Yield} scrap={orderStatus.Scrap} retained={orderStatus.Retained}");
+            orderStatus.HasQuantityMismatch = hasQuantityMismatch;
+            return orderStatus.HasQuantityMismatch;
+        }
+
+        public bool HasQuantityMismatch(string orderId)
+        {
+            return TryGetOrderProductionStatus(orderId, out OrderProductionStatus orderStatus) &&
+                   orderStatus.HasQuantityMismatch;
+        }
+
+        private bool TryGetOrderProductionStatus(string orderId, out OrderProductionStatus orderStatus)
+        {
+            orderStatus = null;
+
+            if (string.IsNullOrEmpty(orderId) || !_orderStatusById.TryGetValue(orderId, out orderStatus))
+            {
+                Debug.LogError($"[{nameof(MES)}] Cannot find production status for OrderId={orderId}");
+                return false;
+            }
+
+            return true;
         }
     }
 
@@ -79,8 +183,11 @@ namespace FBFactory
     class OrderProductionStatus
     {
         public MESOrderData Order;
+        public int SourceReleased;
         public int Yield;
         public int Scrap;
+        public int Retained;
+        public bool HasQuantityMismatch;
     }
 
     [System.Serializable]

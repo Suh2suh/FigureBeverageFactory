@@ -20,7 +20,37 @@ namespace FBFactory
         private LineController _lineController;
         private float _changeoverEndTime;
 
+        internal virtual void WriteQaMaterials() { }
+
+        protected void WriteQaMaterial(string slot, FactoryMaterial material)
+        {
+            if (material != null)
+                FbfQaLog.MaterialEvent("snapshot-unit-material", material, $"unit={FbfQaLog.Identify(this)} slot={slot}");
+        }
+
+        protected void WriteQaQueue<T>(string queueName, System.Collections.Generic.IReadOnlyList<T> materials) where T : FactoryMaterial
+        {
+            for (int index = 0; index < materials.Count; index++)
+                WriteQaMaterial($"{queueName}[{index}]", materials[index]);
+        }
+
+        protected void SetProcessing(ref bool processing, bool isProcessing)
+        {
+            bool previous = processing;
+            processing = isProcessing;
+            if (previous != isProcessing && FbfQaLog.IsEnabled)
+                FbfQaLog.Write("processing", FbfQaLog.Identify(this), GetQaOrderId(), $"active={isProcessing}");
+        }
+
+        private string GetQaOrderId()
+        {
+            return _lineController != null && this != null
+                ? _lineController.GetCurrentOrder(this)?.OrderId
+                : null;
+        }
+
         public abstract UnitType UnitType { get; }
+        public abstract bool HasOwnedMaterialWithOrderId(string productionOrderId);
         public virtual bool IsProcessing => false;
         public bool IsChangingOver => _isChangingOver;
         protected LineController LineController => _lineController;
@@ -29,6 +59,15 @@ namespace FBFactory
         {
             return _state == PackMLState.Execute &&
                    !_isChangingOver;
+        }
+
+        protected bool CanReleaseInfeedMaterial(FactoryMaterial material)
+        {
+            if (material == null || !material.gameObject.activeInHierarchy || material.Owner != this)
+                return true;
+
+            // Keep the queue entry until a belt can take ownership or the unit processes it.
+            return _lineController != null && _lineController.TryReleaseInfeedMaterial(this, material);
         }
 
         private void OnValidate()
@@ -57,6 +96,8 @@ namespace FBFactory
                 return;
 
             _isChangingOver = true;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("changeover-start", FbfQaLog.Identify(this), GetQaOrderId(), $"duration={ChangeoverTime}");
             _changeoverEndTime = Time.time + ChangeoverTime;
             _remainingChangeoverTime = ChangeoverTime;
             OnSetupMaterial(materialSetup);
@@ -67,6 +108,8 @@ namespace FBFactory
         {
             _isChangingOver = false;
             _remainingChangeoverTime = 0f;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("changeover-complete", FbfQaLog.Identify(this), GetQaOrderId(), null);
             _onChangeOverComplete?.Invoke(this);
         }
 

@@ -6,6 +6,12 @@ namespace FBFactory
 {
     public class Unit_Stretcher : ProcessingUnit
     {
+        internal override void WriteQaMaterials()
+        {
+            WriteQaQueue("infeed", _infeedMaterials);
+            WriteQaMaterial("output", _producedProduct);
+        }
+
         public override UnitType UnitType => UnitType.Stretcher;
         public override bool IsProcessing => _isProcessing;
 
@@ -22,6 +28,23 @@ namespace FBFactory
         private float _processCompleteTime = 0f;
         private FactoryMaterial _producedProduct;
 
+        public override bool HasOwnedMaterialWithOrderId(string productionOrderId)
+        {
+            if (string.IsNullOrEmpty(productionOrderId))
+                return false;
+
+            if (_producedProduct != null && _producedProduct.ProductionOrderId == productionOrderId)
+                return true;
+
+            foreach (BeveragePallet beveragePallet in _infeedMaterials)
+            {
+                if (beveragePallet != null && beveragePallet.ProductionOrderId == productionOrderId)
+                    return true;
+            }
+
+            return false;
+        }
+
 
         protected override void ExecuteProduction()
         {
@@ -29,7 +52,7 @@ namespace FBFactory
             if (_isProcessing)
             {
                 if (Time.time >= _processCompleteTime)
-                    _isProcessing = false;
+                    SetProcessing(ref _isProcessing, false);
                 else
                     return;
             }
@@ -45,9 +68,6 @@ namespace FBFactory
                 RemoveIssue(UnitIssueType.DownstreamUnavailable);
                 BeveragePallet finishedPallet = (BeveragePallet)_producedProduct;
                 LineController.OnUnitMaterialProcessed(this, finishedPallet.BeverageCount);
-                LineController.ProductionOrderData productionOrderData = LineController.GetCurrentOrder(this);
-                for (int i = 0; i < finishedPallet.BeverageCount; i++)
-                    LineController.OnProductProduced(productionOrderData);
                 _producedProduct = null;
 
                 if (!CanContinueProduction())
@@ -58,6 +78,9 @@ namespace FBFactory
             BeveragePallet pallet = (_infeedMaterials.Count > 0 ? _infeedMaterials[0] : null);
             if (pallet)
             {
+                if (!LineController.CanProcessMaterial(this, pallet))
+                    return;
+
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
                 _infeedMaterials.Remove(pallet);
 
@@ -65,7 +88,7 @@ namespace FBFactory
 
                 _producedProduct = pallet;
                 _producedProduct.gameObject.SetActive(false);
-                _isProcessing = true;
+                SetProcessing(ref _isProcessing, true);
                 _processCompleteTime = Time.time + ProcessTime;
             }
             else
@@ -123,7 +146,7 @@ namespace FBFactory
 
         protected override async UniTask OnStopping_PackML()
         {
-            _isProcessing = false;
+            SetProcessing(ref _isProcessing, false);
             await UniTask.Yield(PlayerLoopTiming.Update);
         }
     }

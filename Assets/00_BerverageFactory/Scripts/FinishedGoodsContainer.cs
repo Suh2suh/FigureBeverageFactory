@@ -11,10 +11,12 @@ namespace FBFactory
         [SerializeField] private TextMeshPro _countText;
 
         private readonly List<BeveragePallet> _pallets = new();
+        private LineController _lineController;
 
 
         private void Awake()
         {
+            _lineController = FindAnyObjectByType<LineController>();
             UpdateCountText();
         }
 
@@ -34,8 +36,29 @@ namespace FBFactory
                 return;
 
             _pallets.Add(pallet);
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.MaterialEvent("finished-goods-arrival", pallet, $"container={FbfQaLog.Identify(this)}");
+            RecordFinishedGoods(pallet);
             StackPallet(pallet);
             UpdateCountText();
+        }
+
+
+        private void RecordFinishedGoods(BeveragePallet pallet)
+        {
+            if (pallet == null || string.IsNullOrEmpty(pallet.ProductionOrderId) || pallet.BeverageCount <= 0)
+                return;
+
+            if (_lineController == null)
+                _lineController = FindAnyObjectByType<LineController>();
+
+            if (_lineController == null)
+            {
+                Debug.LogError($"[{nameof(FinishedGoodsContainer)}] Cannot resolve {nameof(LineController)} to record finished goods.");
+                return;
+            }
+
+            _lineController.OnFinishedGoodsPalletArrived(pallet.ProductionOrderId, pallet.BeverageCount);
         }
 
 

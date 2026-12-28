@@ -7,6 +7,12 @@ namespace FBFactory
 {
     public class Unit_Inspector_Figure : ProcessingUnit
     {
+        internal override void WriteQaMaterials()
+        {
+            WriteQaQueue("infeed", _infeedMaterials);
+            WriteQaMaterial("inspection", _inspection.bottle);
+        }
+
         public override UnitType UnitType => UnitType.Inspector_Figure;
         public override bool IsProcessing => _isProcessing;
 
@@ -33,6 +39,21 @@ namespace FBFactory
         private float _processCompleteTime = 0f;
         private (Beverage bottle, FigureInspectionResult result) _inspection;
 
+        public override bool HasOwnedMaterialWithOrderId(string productionOrderId)
+        {
+            if (_inspection.bottle != null &&
+                _inspection.bottle.ProductionOrderId == productionOrderId)
+                return true;
+
+            foreach (Beverage beverage in _infeedMaterials)
+            {
+                if (beverage != null && beverage.ProductionOrderId == productionOrderId)
+                    return true;
+            }
+
+            return false;
+        }
+
 
         protected override void ExecuteProduction()
         {
@@ -40,7 +61,7 @@ namespace FBFactory
             if (_isProcessing)
             {
                 if (Time.time >= _processCompleteTime)
-                    _isProcessing = false;
+                    SetProcessing(ref _isProcessing, false);
                 else
                     return;
             }
@@ -63,24 +84,20 @@ namespace FBFactory
                     break;
                     case FigureInspectionResult.Fail_NoFigure:
                     {
-                        if (!LineController.TryInsertMaterial(this, _inspection.bottle, ConnectionType.Reject))
-                        {
-                            AddIssue(UnitIssueType.DownstreamUnavailable);
-                            return;
-                        }
-                        RemoveIssue(UnitIssueType.DownstreamUnavailable);
-                        LineController.OnUnitMaterialProcessed(this, 1);
+                        _inspection.bottle.gameObject.SetActive(true);
+                        _inspection.bottle.Rigidbody.position = _point_bottleDiscard.position;
+                        if (FbfQaLog.IsEnabled)
+                            FbfQaLog.MaterialEvent("inspection-failure", _inspection.bottle, $"unit={FbfQaLog.Identify(this)} result={_inspection.result}");
+                        LineController.OnProductReject(_inspection.bottle.ProductionOrderId);
                     }
                     break;
                     case FigureInspectionResult.Fail_Incorrect:
                     {
-                        if (!LineController.TryInsertMaterial(this, _inspection.bottle, ConnectionType.Reject))
-                        {
-                            AddIssue(UnitIssueType.DownstreamUnavailable);
-                            return;
-                        }
-                        RemoveIssue(UnitIssueType.DownstreamUnavailable);
-                        LineController.OnUnitMaterialProcessed(this, 1);
+                        _inspection.bottle.gameObject.SetActive(true);
+                        _inspection.bottle.Rigidbody.position = _point_bottleDiscard.position;
+                        if (FbfQaLog.IsEnabled)
+                            FbfQaLog.MaterialEvent("inspection-failure", _inspection.bottle, $"unit={FbfQaLog.Identify(this)} result={_inspection.result}");
+                        LineController.OnProductReject(_inspection.bottle.ProductionOrderId);
                     }
                     break;
                 }
@@ -94,6 +111,9 @@ namespace FBFactory
             Beverage bottle = (_infeedMaterials.Count > 0 ? _infeedMaterials[0] : null);
             if (bottle)
             {
+                if (!LineController.CanProcessMaterial(this, bottle))
+                    return;
+
                 RemoveIssue(UnitIssueType.UpstreamUnavailable);
                 _infeedMaterials.Remove(bottle);
 
@@ -102,7 +122,7 @@ namespace FBFactory
 
                 _inspection.bottle = bottle;
                 _inspection.bottle.gameObject.SetActive(false);
-                _isProcessing = true;
+                SetProcessing(ref _isProcessing, true);
                 _processCompleteTime = Time.time + ProcessTime;
             }
             else
@@ -140,7 +160,8 @@ namespace FBFactory
             var beverage = other.transform.GetComponentInChildren<Beverage>();
             if (beverage != null)
             {
-                _infeedMaterials.Remove(beverage);
+                if (_infeedMaterials.Contains(beverage) && CanReleaseInfeedMaterial(beverage))
+                    _infeedMaterials.Remove(beverage);
             }
         }
 
@@ -167,7 +188,7 @@ namespace FBFactory
 
         protected override async UniTask OnStopping_PackML()
         {
-            _isProcessing = false;
+            SetProcessing(ref _isProcessing, false);
             await UniTask.Yield(PlayerLoopTiming.Update);
         }
 

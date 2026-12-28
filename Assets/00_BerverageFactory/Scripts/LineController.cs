@@ -65,10 +65,14 @@ namespace FBFactory
             public ProductionOrderData PendingRouteOrder;
             public ProductionOrderData PendingDrainOrder;
             public int ProcessedQuantity;
+            public HashSet<string> CompletedOrderIds = new();
             public string CompletionLogOrderId;
             public PackMLState State => Unit.State;
         }
 
+        private readonly Dictionary<ProcessingUnit, string> _qaTransferBlocks = new();
+        private readonly HashSet<string> _drainedOrderIds = new();
+        private readonly HashSet<string> _qaBlockedDrainOrderIds = new();
         private List<ProductionOrderData> _orderSequence = new();
         private Dictionary<string, ProductionOrderData> _orderIdToProductionOrderData = new();
         public class ProductionOrderData
@@ -145,6 +149,7 @@ namespace FBFactory
         {
             foreach (ProcessingUnitData processingUnitData in _unitTypeToProcessingUnitData.Values)
             {
+                TrySetupReservedOrder(processingUnitData);
                 TryStartPendingRouteOrder(processingUnitData);
                 LogOrderProductionFinished(processingUnitData);
 
@@ -154,9 +159,16 @@ namespace FBFactory
                     continue;
                 }
 
+                TryRetainResidualMaterials(processingUnitData);
+
                 if (CanChangeover(processingUnitData.Unit))
+                {
+                    RecordCompletedOrder(processingUnitData.Unit);
                     ChangeOverToNextOrder(processingUnitData.Unit.UnitType);
+                }
             }
+
+            TryStopAfterFinalLineReconciliation();
         }
 
         public void ConfigureOrders(IReadOnlyList<MESOrderData> mesOrderDataList)
@@ -171,11 +183,25 @@ namespace FBFactory
 
             // MES에서 내려온 order데이터를 미리 parsing (unit order 상태를 바로 전환할 수 있게)
             _orderSequence = new();
+            _drainedOrderIds.Clear();
+            _qaBlockedDrainOrderIds.Clear();
             _orderIdToProductionOrderData.Clear();
             foreach (MESOrderData orderData in mesOrderDataList)
             {
                 SetupOrder(orderData);
                 _orderSequence.Add(_orderIdToProductionOrderData[orderData.OrderId]);
+                if (FbfQaLog.IsEnabled)
+                {
+                    ProductionPath path = _orderIdToProductionOrderData[orderData.OrderId].ProductionPath;
+                    FbfQaLog.Write("order-config", orderData.OrderId, orderData.OrderId,
+                        $"sequence={orderData.ProductionSequence} target={orderData.TargetQuantity} sku={orderData.BOM.SkuName} path={path?.Name}");
+                    if (path != null)
+                    {
+                        foreach (LineConnection connection in path.Connections)
+                            FbfQaLog.Write("route-config", FbfQaLog.Identify(connection.PrevUnit), orderData.OrderId,
+                                $"type={connection.Type} next={FbfQaLog.Identify(connection.NextUnit)} belts={string.Join(",", connection.Conveyers.ConvertAll(belt => FbfQaLog.Identify(belt)))}");
+                    }
+                }
                 Debug.Log($"[LineController] Parsed : Order #{orderData.OrderId} - '{orderData.BOM.SkuName}' / {orderData.TargetQuantity} EA");
             }
 
@@ -186,13 +212,15 @@ namespace FBFactory
             ProductionOrderData firstProductionOrderData = _orderSequence[0];
             foreach (ProcessingUnit processingUnit in _processingUnits)
             {
+                ProcessingUnitData processingUnitData = _unitTypeToProcessingUnitData[processingUnit.UnitType];
+                processingUnitData.ProcessingOrder = firstProductionOrderData;
+                processingUnitData.ProcessedQuantity = 0;
+                processingUnitData.CompletionLogOrderId = null;
+
                 if (!firstProductionOrderData.UsesUnit(processingUnit.UnitType))
                     continue;
 
-                ProcessingUnitData processingUnitData = _unitTypeToProcessingUnitData[processingUnit.UnitType];
                 processingUnitData.ReservedOrder = firstProductionOrderData;
-                processingUnitData.ProcessedQuantity = 0;
-                processingUnitData.CompletionLogOrderId = null;
                 processingUnitData.Unit.SetMode(PackMLMode.Production);
                 processingUnitData.Unit.SetupMaterial(firstProductionOrderData.MaterialSetup);
             }
@@ -237,16 +265,98 @@ namespace FBFactory
             LineConnection connection = FindOutgoingConnection(processingUnit, connectionType);
 
             if (connection == null)
-                return false;
-
+                return BlockQaTransfer(processingUnit, "no-connection");
+            if (connectionType == ConnectionType.Production && !CanProcessMaterial(processingUnit, material))
+                return BlockQaTransfer(processingUnit, "unit-state-changeover-or-order");
+            if (connectionType == ConnectionType.Production && !CanEnterConnection(material.ProductionOrderId, connection))
+                return BlockQaTransfer(processingUnit, "older-order-route-wip");
             if (string.IsNullOrEmpty(material.ProductionOrderId))
+                return BlockQaTransfer(processingUnit, "missing-order-id");
+
+            Unit_ConveyerBelt inputConveyer = connection.Conveyers.Count > 0
+                ? connection.Conveyers[0]
+                : null;
+
+            if (inputConveyer == null)
+                return BlockQaTransfer(processingUnit, "missing-input-belt");
+            if (inputConveyer.GetCapacityStatus() == CapacityState.Full)
+                return BlockQaTransfer(processingUnit, "input-belt-full");
+
+            Quaternion? targetRotation = null;
+            if (material is Beverage)
+            {
+                // Preserve the horizontal heading while restoring the bottle's up axis.
+                Vector3 forward = Vector3.ProjectOnPlane(material.transform.forward, Vector3.up);
+                if (forward.sqrMagnitude < 0.0001f)
+                    forward = Vector3.Cross(material.transform.right, Vector3.up);
+                targetRotation = Quaternion.LookRotation(forward, Vector3.up);
+            }
+
+            if (inputConveyer.InsertMaterial(material, targetRotation))
+            {
+                if (FbfQaLog.IsEnabled && _qaTransferBlocks.Remove(processingUnit))
+                    FbfQaLog.Write("transfer-unblocked", FbfQaLog.Identify(processingUnit), material.ProductionOrderId, null);
+                return true;
+            }
+
+            return BlockQaTransfer(processingUnit, "input-insert-denied");
+        }
+
+        private bool BlockQaTransfer(ProcessingUnit unit, string reason)
+        {
+            if (FbfQaLog.IsEnabled && unit != null &&
+                (!_qaTransferBlocks.TryGetValue(unit, out string previous) || previous != reason))
+            {
+                _qaTransferBlocks[unit] = reason;
+                FbfQaLog.Write("transfer-blocked", FbfQaLog.Identify(unit), GetCurrentOrder(unit)?.OrderId, reason);
+            }
+            return false;
+        }
+
+        internal void WriteQaSnapshot()
+        {
+            foreach (ProcessingUnitData unitData in _unitTypeToProcessingUnitData.Values)
+                FbfQaLog.Write("snapshot-order", FbfQaLog.Identify(unitData.Unit), unitData.ProcessingOrder?.OrderId,
+                    $"processed={unitData.ProcessedQuantity} target={unitData.ProcessingOrder?.SourceOrder.TargetQuantity} reserved={unitData.ReservedOrder?.OrderId} pendingRoute={unitData.PendingRouteOrder?.OrderId} pendingDrain={unitData.PendingDrainOrder?.OrderId}");
+        }
+
+        public bool CanAcceptInfeedMaterial(ProcessingUnit processingUnit, FactoryMaterial material)
+        {
+            return material != null && material.Owner is Unit_ConveyerBelt &&
+                   CanProcessMaterial(processingUnit, material);
+        }
+
+        public bool CanProcessMaterial(ProcessingUnit processingUnit, FactoryMaterial material)
+        {
+            if (processingUnit == null || material == null ||
+                !_unitTypeToProcessingUnitData.TryGetValue(processingUnit.UnitType, out ProcessingUnitData processingUnitData) ||
+                processingUnitData.ProcessingOrder == null)
                 return false;
 
-            foreach (Unit_ConveyerBelt conveyer in connection.Conveyers)
+            return processingUnit.State == PackMLState.Execute &&
+                   !processingUnit.IsChangingOver &&
+                   material.ProductionOrderId == processingUnitData.ProcessingOrder.OrderId;
+        }
+
+        public bool TryReleaseInfeedMaterial(ProcessingUnit processingUnit, FactoryMaterial material)
+        {
+            if (processingUnit == null || material == null || !material.gameObject.activeInHierarchy ||
+                material.Owner != processingUnit || string.IsNullOrEmpty(material.ProductionOrderId) ||
+                !_orderIdToProductionOrderData.TryGetValue(material.ProductionOrderId, out ProductionOrderData order) ||
+                order.ProductionPath == null)
+                return false;
+
+            // Only return material to a belt on this order's incoming connection.
+            foreach (LineConnection connection in order.ProductionPath.Connections)
             {
-                if (conveyer.GetCapacityStatus() != CapacityState.Full &&
-                    conveyer.InsertMaterial(material))
-                    return true;
+                if (connection.NextUnit != processingUnit)
+                    continue;
+
+                foreach (Unit_ConveyerBelt belt in connection.Conveyers)
+                {
+                    if (belt != null && belt.ResumeReleasedInfeed(material, processingUnit))
+                        return true;
+                }
             }
 
             return false;
@@ -300,6 +410,18 @@ namespace FBFactory
             MES.Instance.OnProduced(productionOrderData.OrderId);
         }
 
+        public void OnFinishedGoodsPalletArrived(string productionOrderId, int beverageCount)
+        {
+            if (string.IsNullOrEmpty(productionOrderId) || beverageCount <= 0 ||
+                !_orderIdToProductionOrderData.TryGetValue(productionOrderId, out ProductionOrderData productionOrderData))
+                return;
+
+            productionOrderData.ProducedQuantity += beverageCount;
+
+            for (int i = 0; i < beverageCount; i++)
+                MES.Instance.OnProduced(productionOrderId);
+        }
+
         public void OnUnitMaterialProcessed(ProcessingUnit processingUnit, int bottleQuantity)
         {
             if (bottleQuantity <= 0 ||
@@ -308,8 +430,15 @@ namespace FBFactory
                 return;
 
             processingUnitData.ProcessedQuantity += bottleQuantity;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("unit-output", FbfQaLog.Identify(processingUnit), processingUnitData.ProcessingOrder.OrderId,
+                    $"quantity={bottleQuantity} total={processingUnitData.ProcessedQuantity}");
 
-            if (IsOrderProductionFinished(processingUnit, processingUnitData.ProcessingOrder) &&
+            if (processingUnit.UnitType == UnitType.BlowModular)
+                MES.Instance.RecordSourceReleased(processingUnitData.ProcessingOrder.OrderId, bottleQuantity);
+
+            if (processingUnit.UnitType == UnitType.BlowModular &&
+                IsOrderProductionFinished(processingUnit, processingUnitData.ProcessingOrder) &&
                 processingUnit.State == PackMLState.Execute)
             {
                 Debug.Log($"[LineController] Order production finished. Stop_PackML requested: Unit={processingUnit.name}, order={processingUnitData.ProcessingOrder.OrderId}, processed={processingUnitData.ProcessedQuantity}");
@@ -335,7 +464,8 @@ namespace FBFactory
         {
             if (!_unitTypeToProcessingUnitData.TryGetValue(targetUnitType, out ProcessingUnitData processingUnitData) ||
                 processingUnitData.ProcessingOrder == null ||
-                processingUnitData.ReservedOrder != null)
+                processingUnitData.ReservedOrder != null ||
+                !CanCompleteCurrentOrder(processingUnitData.Unit))
                 return;
 
             ProductionOrderData nextProductionOrder = GetNextOrderOf(processingUnitData.ProcessingOrder);
@@ -343,6 +473,11 @@ namespace FBFactory
                 return;
 
             ProcessingUnit processingUnit = processingUnitData.Unit;
+            RecordCompletedOrder(processingUnit);
+
+            // Downstream units may change over progressively. Hold only the source until line drain.
+            if (targetUnitType == UnitType.BlowModular && !CanAdvanceAfterLineDrain(processingUnitData.ProcessingOrder))
+                return;
 
             if (!nextProductionOrder.UsesUnit(targetUnitType))
             {
@@ -378,15 +513,27 @@ namespace FBFactory
                 return;
 
             processingUnitData.ReservedOrder = targetOrder;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("order-reserved", FbfQaLog.Identify(processingUnit), targetOrder.OrderId, $"current={processingUnitData.ProcessingOrder?.OrderId}");
             processingUnitData.CompletionLogOrderId = null;
             Debug.Log($"[LineController] Stop_PackML requested: Unit={processingUnit.name}, completedOrder={processingUnitData.ProcessingOrder.OrderId}, nextOrder={targetOrder.OrderId}");
             processingUnit.Stop_PackML();
-            processingUnit.SetupMaterial(targetOrder.MaterialSetup);
+        }
+
+        private void TrySetupReservedOrder(ProcessingUnitData processingUnitData)
+        {
+            if (processingUnitData.ReservedOrder == null ||
+                processingUnitData.Unit.State != PackMLState.Stopped ||
+                processingUnitData.Unit.IsChangingOver)
+                return;
+
+            processingUnitData.Unit.SetupMaterial(processingUnitData.ReservedOrder.MaterialSetup);
         }
 
         public ProductionOrderData GetCurrentOrder(ProcessingUnit processingUnit)
         {
-            return _unitTypeToProcessingUnitData.TryGetValue(processingUnit.UnitType, out ProcessingUnitData processingUnitData)
+            return processingUnit != null && _unitTypeToProcessingUnitData != null &&
+                _unitTypeToProcessingUnitData.TryGetValue(processingUnit.UnitType, out ProcessingUnitData processingUnitData)
                 ? processingUnitData.ProcessingOrder
                 : null;
         }
@@ -414,31 +561,46 @@ namespace FBFactory
                 !_unitTypeToProcessingUnitData.TryGetValue(processingUnit.UnitType, out ProcessingUnitData processingUnitData))
                 return false;
 
-            return processingUnitData.ProcessingOrder == productionOrderData &&
-                processingUnitData.ProcessedQuantity >= productionOrderData.SourceOrder.TargetQuantity;
+            if (processingUnitData.ProcessingOrder != productionOrderData)
+                return false;
+
+            if (!productionOrderData.UsesUnit(processingUnit.UnitType))
+                return true;
+
+            if (processingUnit.UnitType == UnitType.BlowModular)
+                return processingUnitData.ProcessedQuantity >= productionOrderData.SourceOrder.TargetQuantity;
+
+            return IsPreviousUnitCompleted(processingUnit, productionOrderData.OrderId);
         }
 
-        private bool IsPreviousUnitProductionFinished(ProcessingUnit processingUnit)
+        private bool IsPreviousUnitCompleted(ProcessingUnit processingUnit, string productionOrderId)
         {
             ProductionOrderData currentProductionOrder = GetCurrentOrder(processingUnit);
             if (currentProductionOrder == null ||
                 !TryGetPrevUnit(processingUnit, currentProductionOrder, out ProcessingUnit previousUnit))
                 return true;
 
-            if (GetCurrentOrder(previousUnit) == currentProductionOrder &&
-                previousUnit.IsProcessing)
+            if (!_unitTypeToProcessingUnitData.TryGetValue(previousUnit.UnitType, out ProcessingUnitData previousUnitData) ||
+                !previousUnitData.CompletedOrderIds.Contains(productionOrderId))
                 return false;
 
-            return !HasMaterialInIncomingConveyersForOrder(previousUnit, currentProductionOrder.OrderId);
+            return !HasOrderWip(previousUnit, currentProductionOrder.OrderId);
+        }
+
+        private bool HasOrderWip(ProcessingUnit processingUnit, string productionOrderId)
+        {
+            return processingUnit.HasOwnedMaterialWithOrderId(productionOrderId) ||
+                   HasMaterialInIncomingConveyersForOrder(processingUnit, productionOrderId);
         }
 
         private bool HasMaterialInIncomingConveyersForOrder(
             ProcessingUnit processingUnit,
             string productionOrderId)
         {
-            ProductionOrderData currentProductionOrder = GetCurrentOrder(processingUnit);
+            if (!_orderIdToProductionOrderData.TryGetValue(productionOrderId, out ProductionOrderData productionOrderData))
+                return false;
 
-            foreach (LineConnection connection in GetIncomingConnections(processingUnit, currentProductionOrder))
+            foreach (LineConnection connection in GetIncomingConnections(processingUnit, productionOrderData))
             {
                 if (connection.Conveyers.Exists(conveyer =>
                     conveyer.HasMaterialWithOrderId(productionOrderId)))
@@ -468,15 +630,19 @@ namespace FBFactory
             ProductionOrderData previousOrder = processingUnitData.ProcessingOrder;
             ProductionOrderData targetOrder = processingUnitData.ReservedOrder;
             processingUnitData.ProcessingOrder = targetOrder;
+            if (FbfQaLog.IsEnabled)
+                FbfQaLog.Write("order-activated", FbfQaLog.Identify(processingUnit), targetOrder.OrderId, $"previous={previousOrder?.OrderId}");
             processingUnitData.ReservedOrder = null;
             processingUnitData.ProcessedQuantity = 0;
 
             Debug.Log($"[LineController] {processingUnit.name} ended changeOver for Order ID : {targetOrder.OrderId}");
 
-            if (HasOrderMaterialBeforeConverter(processingUnit, previousOrder))
+            if (!CanStartOrderRoute(processingUnit, targetOrder))
             {
                 processingUnitData.PendingRouteOrder = targetOrder;
                 processingUnitData.PendingDrainOrder = previousOrder;
+                if (FbfQaLog.IsEnabled)
+                    FbfQaLog.Write("route-pending", FbfQaLog.Identify(processingUnit), targetOrder.OrderId, $"previous={previousOrder?.OrderId}");
                 return;
             }
 
@@ -486,7 +652,7 @@ namespace FBFactory
         private void TryStartPendingRouteOrder(ProcessingUnitData processingUnitData)
         {
             if (processingUnitData.PendingRouteOrder == null ||
-                HasOrderMaterialBeforeConverter(processingUnitData.Unit, processingUnitData.PendingDrainOrder))
+                !CanStartOrderRoute(processingUnitData.Unit, processingUnitData.PendingRouteOrder))
                 return;
 
             ProductionOrderData targetOrder = processingUnitData.PendingRouteOrder;
@@ -499,6 +665,9 @@ namespace FBFactory
             ProcessingUnit processingUnit,
             ProductionOrderData productionOrderData)
         {
+            if (!CanStartOrderRoute(processingUnit, productionOrderData))
+                return;
+
             ApplyConverterDirectionsForOrder(processingUnit, productionOrderData);
             StartProcessingUnit(processingUnit);
             StartOutgoingConveyersForOrder(processingUnit, productionOrderData);
@@ -518,14 +687,81 @@ namespace FBFactory
             if (!_unitTypeToProcessingUnitData.TryGetValue(processingUnit.UnitType, out ProcessingUnitData processingUnitData) ||
                 processingUnitData.ProcessingOrder == null ||
                 processingUnitData.ReservedOrder != null ||
+                processingUnitData.PendingRouteOrder != null ||
                 !IsOrderProductionFinished(processingUnit, processingUnitData.ProcessingOrder) ||
                 (processingUnit.State != PackMLState.Execute &&
                  processingUnit.State != PackMLState.Stopped) ||
                 processingUnit.IsProcessing ||
-                !IsStarved(processingUnit))
+                HasIncomingOrderWip(processingUnit, processingUnitData.ProcessingOrder.OrderId))
                 return false;
 
-            return IsPreviousUnitProductionFinished(processingUnit);
+            string productionOrderId = processingUnitData.ProcessingOrder.OrderId;
+            if (!IsPreviousUnitCompleted(processingUnit, productionOrderId))
+                return false;
+
+            return !processingUnit.HasOwnedMaterialWithOrderId(productionOrderId);
+        }
+
+        private bool HasIncomingOrderWip(ProcessingUnit processingUnit, string productionOrderId)
+        {
+            return HasMaterialInIncomingConveyersForOrder(processingUnit, productionOrderId);
+        }
+
+        private void TryRetainResidualMaterials(ProcessingUnitData processingUnitData)
+        {
+            if (processingUnitData.ProcessingOrder == null ||
+                !IsOrderProductionFinished(processingUnitData.Unit, processingUnitData.ProcessingOrder) ||
+                !IsPreviousUnitCompleted(processingUnitData.Unit, processingUnitData.ProcessingOrder.OrderId) ||
+                HasMaterialInIncomingConveyersForOrder(processingUnitData.Unit, processingUnitData.ProcessingOrder.OrderId))
+                return;
+
+            string productionOrderId = processingUnitData.ProcessingOrder.OrderId;
+            int retainedBottleCount = 0;
+            switch (processingUnitData.Unit)
+            {
+                case Unit_Packager packager:
+                    int retainedBottleCountBefore = CountRetainedBottles(packager, productionOrderId);
+                    packager.TryRetainResidualMaterialsForOrder(productionOrderId);
+                    retainedBottleCount = CountRetainedBottles(packager, productionOrderId) - retainedBottleCountBefore;
+                    break;
+                case Unit_Palletizer palletizer:
+                    int retainedBottleEquivalentBefore = CountRetainedBottleEquivalent(palletizer, productionOrderId);
+                    palletizer.TryRetainResidualMaterialsForOrder(productionOrderId);
+                    retainedBottleCount = CountRetainedBottleEquivalent(palletizer, productionOrderId) - retainedBottleEquivalentBefore;
+                    break;
+            }
+
+            if (retainedBottleCount > 0)
+                MES.Instance.RecordRetained(productionOrderId, retainedBottleCount);
+        }
+
+        private int CountRetainedBottles(Unit_Packager packager, string productionOrderId)
+        {
+            int retainedBottleCount = 0;
+            foreach (Beverage beverage in packager.RetainedBottles)
+                if (beverage.ProductionOrderId == productionOrderId)
+                    retainedBottleCount++;
+
+            return retainedBottleCount;
+        }
+
+        private int CountRetainedBottleEquivalent(Unit_Palletizer palletizer, string productionOrderId)
+        {
+            int retainedBottleEquivalent = 0;
+            foreach (BeveragePack beveragePack in palletizer.RetainedPacks)
+                if (beveragePack.ProductionOrderId == productionOrderId)
+                    retainedBottleEquivalent += beveragePack.BeverageCount;
+
+            return retainedBottleEquivalent;
+        }
+
+        private void RecordCompletedOrder(ProcessingUnit processingUnit)
+        {
+            if (!_unitTypeToProcessingUnitData.TryGetValue(processingUnit.UnitType, out ProcessingUnitData processingUnitData) ||
+                processingUnitData.ProcessingOrder == null)
+                return;
+
+            processingUnitData.CompletedOrderIds.Add(processingUnitData.ProcessingOrder.OrderId);
         }
 
         private bool ShouldStopAfterLastOrder(ProcessingUnit processingUnit)
@@ -539,12 +775,149 @@ namespace FBFactory
             return currentOrderIndex == _orderSequence.Count - 1;
         }
 
+        private void TryStopAfterFinalLineReconciliation()
+        {
+            ProductionOrderData finalOrder = _orderSequence.Count > 0
+                ? _orderSequence[_orderSequence.Count - 1]
+                : null;
+
+            if (finalOrder == null ||
+                HasWipForOrdersThroughFinishedGoods(finalOrder) ||
+                !AreAllOrdersCompleteAndReconciled())
+                return;
+
+            StopAllProductionConveyers();
+        }
+
+        private bool AreAllOrdersCompleteAndReconciled()
+        {
+            foreach (ProductionOrderData productionOrderData in _orderSequence)
+            {
+                if (MES.Instance.GetSourceReleasedCount(productionOrderData.OrderId) < productionOrderData.SourceOrder.TargetQuantity ||
+                    !AreRequiredUnitsComplete(productionOrderData) ||
+                    MES.Instance.EvaluateQuantityMismatchAfterDrain(productionOrderData.OrderId))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool CanAdvanceAfterLineDrain(ProductionOrderData productionOrder)
+        {
+            if (_drainedOrderIds.Contains(productionOrder.OrderId))
+                return true;
+
+            if (!_unitTypeToProcessingUnitData.TryGetValue(UnitType.BlowModular, out ProcessingUnitData source) ||
+                source.ProcessingOrder != productionOrder || source.Unit.State != PackMLState.Stopped ||
+                source.Unit.IsProcessing)
+                return BlockLineDrain(productionOrder, "source-not-stopped");
+
+            if (MES.Instance.GetSourceReleasedCount(productionOrder.OrderId) < productionOrder.SourceOrder.TargetQuantity ||
+                !AreRequiredUnitsComplete(productionOrder))
+                return BlockLineDrain(productionOrder, "units-not-complete");
+
+            foreach (ProcessingUnitData unitData in _unitTypeToProcessingUnitData.Values)
+            {
+                if ((unitData.ProcessingOrder == productionOrder && unitData.Unit.IsProcessing) ||
+                    unitData.Unit.HasOwnedMaterialWithOrderId(productionOrder.OrderId))
+                    return BlockLineDrain(productionOrder, "unit-wip");
+            }
+
+            if (productionOrder.ProductionPath == null)
+                return BlockLineDrain(productionOrder, "missing-path");
+
+            foreach (LineConnection connection in productionOrder.ProductionPath.Connections)
+            {
+                if (connection.Type == ConnectionType.Production &&
+                    connection.Conveyers.Exists(belt => belt.HasMaterialWithOrderId(productionOrder.OrderId)))
+                    return BlockLineDrain(productionOrder, "conveyor-wip");
+            }
+
+            if (MES.Instance.EvaluateQuantityMismatchAfterDrain(productionOrder.OrderId))
+                return BlockLineDrain(productionOrder, "quantity-mismatch");
+
+            _drainedOrderIds.Add(productionOrder.OrderId);
+            if (_qaBlockedDrainOrderIds.Remove(productionOrder.OrderId))
+                FbfQaLog.Write("order-drain-unblocked", nameof(LineController), productionOrder.OrderId, "next-order-allowed");
+            return true;
+        }
+
+        private bool BlockLineDrain(ProductionOrderData productionOrder, string reason)
+        {
+            if (FbfQaLog.IsEnabled && _qaBlockedDrainOrderIds.Add(productionOrder.OrderId))
+                FbfQaLog.Write("order-drain-blocked", nameof(LineController), productionOrder.OrderId, reason);
+            return false;
+        }
+
+        private bool AreRequiredUnitsComplete(ProductionOrderData finalOrder)
+        {
+            foreach (ProcessingUnitData processingUnitData in _unitTypeToProcessingUnitData.Values)
+            {
+                if (!finalOrder.UsesUnit(processingUnitData.Unit.UnitType))
+                    continue;
+
+                if (!processingUnitData.CompletedOrderIds.Contains(finalOrder.OrderId))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool HasWipForOrdersThroughFinishedGoods(ProductionOrderData finalOrder)
+        {
+            foreach (ProductionOrderData productionOrderData in _orderSequence)
+            {
+                if (productionOrderData.ProductionPath == null)
+                    continue;
+
+                foreach (LineConnection connection in productionOrderData.ProductionPath.Connections)
+                {
+                    if (connection.Type != ConnectionType.Production)
+                        continue;
+
+                    foreach (Unit_ConveyerBelt conveyer in connection.Conveyers)
+                    {
+                        if (conveyer.HasMaterialWithOrderId(productionOrderData.OrderId))
+                            return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private void StopAfterLastOrder(ProcessingUnit processingUnit)
         {
             ProcessingUnitData processingUnitData = _unitTypeToProcessingUnitData[processingUnit.UnitType];
-            StopOutgoingConveyersForOrder(processingUnit, processingUnitData.ProcessingOrder);
+            RecordCompletedOrder(processingUnit);
             Debug.Log($"[LineController] Stop_PackML requested after final Order: Unit={processingUnit.name}, order={processingUnitData.ProcessingOrder.OrderId}");
             processingUnit.Stop_PackML();
+
+        }
+
+        private void StopAllProductionConveyers()
+        {
+            HashSet<Unit_ConveyerBelt> conveyers = new();
+            foreach (ProductionOrderData productionOrderData in _orderSequence)
+            {
+                if (productionOrderData.ProductionPath == null)
+                    continue;
+
+                foreach (LineConnection connection in productionOrderData.ProductionPath.Connections)
+                {
+                    if (connection.Type != ConnectionType.Production)
+                        continue;
+
+                    foreach (Unit_ConveyerBelt conveyer in connection.Conveyers)
+                        conveyers.Add(conveyer);
+                }
+            }
+
+            foreach (Unit_ConveyerBelt conveyer in conveyers)
+            {
+                if (conveyer.State == PackMLState.Execute)
+                    conveyer.Stop_PackML();
+            }
         }
 
         private void LogOrderProductionFinished(ProcessingUnitData processingUnitData)
@@ -662,6 +1035,90 @@ namespace FBFactory
             {
                 converterDirectionSetting.Converter.SetMoveDirection(converterDirectionSetting.LocalDirection);
             }
+        }
+
+        private bool CanEnterConnection(string productionOrderId, LineConnection targetConnection)
+        {
+            if (!_orderIdToProductionOrderData.TryGetValue(productionOrderId, out ProductionOrderData targetOrder))
+                return false;
+
+            foreach (ProductionOrderData olderOrder in GetOlderOrders(targetOrder))
+            {
+                foreach (LineConnection sharedConnection in GetSharedConnections(olderOrder.ProductionPath, targetConnection))
+                {
+                    if (HasOrderMaterialThatCanReachConnection(olderOrder, sharedConnection))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool CanStartOrderRoute(ProcessingUnit processingUnit, ProductionOrderData productionOrderData)
+        {
+            foreach (LineConnection connection in GetOutgoingConnections(processingUnit, productionOrderData))
+            {
+                if (!CanEnterConnection(productionOrderData.OrderId, connection))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private IEnumerable<ProductionOrderData> GetOlderOrders(ProductionOrderData currentOrder)
+        {
+            int currentOrderIndex = _orderSequence.IndexOf(currentOrder);
+            for (int orderIndex = 0; orderIndex < currentOrderIndex; orderIndex++)
+                yield return _orderSequence[orderIndex];
+        }
+
+        private IEnumerable<LineConnection> GetSharedConnections(ProductionPath previousPath, LineConnection targetConnection)
+        {
+            if (previousPath == null || targetConnection == null || targetConnection.Conveyers.Count == 0)
+                yield break;
+
+            foreach (LineConnection connection in previousPath.Connections)
+            {
+                if (connection.Type == ConnectionType.Production &&
+                    connection.Conveyers.Exists(conveyer => targetConnection.Conveyers.Contains(conveyer)))
+                    yield return connection;
+            }
+        }
+
+        private bool HasOrderMaterialThatCanReachConnection(
+            ProductionOrderData productionOrderData,
+            LineConnection targetConnection)
+        {
+            if (productionOrderData?.ProductionPath == null)
+                return false;
+
+            int targetConnectionIndex = productionOrderData.ProductionPath.Connections.IndexOf(targetConnection);
+            if (targetConnectionIndex < 0)
+                return false;
+
+            for (int index = 0; index <= targetConnectionIndex; index++)
+            {
+                LineConnection connection = productionOrderData.ProductionPath.Connections[index];
+
+                if (connection.Type != ConnectionType.Production)
+                    continue;
+
+                if (connection.Conveyers.Exists(conveyer => conveyer.HasMaterialWithOrderId(productionOrderData.OrderId)))
+                    return true;
+
+                if (connection.PrevUnit != null &&
+                    connection.PrevUnit.HasOwnedMaterialWithOrderId(productionOrderData.OrderId))
+                    return true;
+            }
+
+            return !IsOrderCompletedAtUnit(targetConnection.PrevUnit, productionOrderData.OrderId);
+        }
+
+        private bool IsOrderCompletedAtUnit(ProcessingUnit processingUnit, string productionOrderId)
+        {
+            return processingUnit != null &&
+                _unitTypeToProcessingUnitData.TryGetValue(processingUnit.UnitType, out ProcessingUnitData processingUnitData) &&
+                processingUnitData.CompletedOrderIds.Contains(productionOrderId);
         }
 
         private bool HasOrderMaterialBeforeConverter(
