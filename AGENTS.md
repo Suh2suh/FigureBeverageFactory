@@ -39,7 +39,7 @@ FBF is a Unity beverage-factory simulation / digital-twin portfolio project. Its
 
 Model only real-world states, constraints, and interactions that affect the current simulation question. Increase detail as needed: Unit → Parts → Sensor/Actuator → PLC/Controller. Avoid generic frameworks without a demonstrated need.
 
-Krones is a primary real-world reference, not a specification to clone. Preserve operational meaning that affects DES; do not claim knowledge of unpublished implementation. Load `ForAgent/References/Krones.md` for related questions. Figure insertion, Figure vision, and automatic Figure rework are fictional FBF processes.
+Krones is a primary real-world reference, not a specification to clone. Preserve operational meaning that affects DES; do not claim knowledge of unpublished implementation. Load `ForAgent/References/Krones.md` for related questions. Figure insertion and Figure vision are fictional FBF processes.
 
 ## Shared architecture invariants
 
@@ -51,7 +51,7 @@ Krones is a primary real-world reference, not a specification to clone. Preserve
 - PackML state differs from process condition. WIP ownership differs from active processing. Finished-but-not-released material remains WIP.
 - `IsStarved()` is not an order-drain test. Multiple orders may coexist; correctness means preserving boundaries, setup, route, and material, not draining the whole line between every order.
 - Ordinary ProcessingUnit changeover must not automatically stop its outgoing conveyor. Do not use a fixed timer as order-boundary correctness.
-- Fill/Cap and Label/Code failure semantics are scrap; Figure-loop failure is rework. An empty rework conveyor does not prove old-order rework cannot arrive later.
+- Fill/Cap, Label/Code, and Figure inspection failures are rejected and recorded as scrap; the Figure rework loop is not part of the current V2 design.
 - Do not add generic graph/pathfinding, event bus, material tracker, PLC framework, universal gap controller, or boundary-token framework without a demonstrated current-version need.
 
 ## Shared history policy

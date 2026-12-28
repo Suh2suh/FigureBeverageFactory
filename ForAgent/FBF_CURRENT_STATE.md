@@ -4,6 +4,27 @@
 
 # Figure Beverage Factory — Current V2 State
 
+## QA status
+
+QA event logging and the conservative BlowModular source drain gate are implemented. Their validation was limited to static C# compilation; Play Mode QA remains outstanding. The Packager infeed trigger was extended to the guard after a missed-material observation, but this scene change has not been Play Mode validated.
+
+## Conservative Order Gap A
+
+LineController now holds only BlowModular's next-order transition until the prior order has stopped at the source, all required units have completed it, active unit/conveyor WIP is absent, and MES source quantity equals yield + scrap + retained. Downstream units retain progressive changeover. Incomplete packs and pallets use the existing retained-material handling. Optional QA logging records `order-drain-blocked` and `order-drain-unblocked` for the source gate.
+
+The C# static build passed with the unlisted working-tree QA logger explicitly included in a temporary MSBuild override. Unity Play Mode and multi-order drain behavior remain unverified. A quantity mismatch or stranded WIP keeps the source blocked.
+
+## Recent implementation and remaining validation
+
+- Packager and Palletizer now claim and deactivate accepted infeed WIP for the current order, with bounded batch queues and trigger-stay retry. C# build passed. Multi-order Play Mode validation remains outstanding.
+
+- Figure inspection failures now move to the configured discard point and report scrap. The saved scene's Figure-to-Figure rework connection was removed; the original scene was backed up. Play Mode validation remains outstanding.
+- Processing units expose order-specific owned WIP; LineController uses order-specific incoming WIP and direct-upstream completion history for changeover. This implementation needs multi-order verification, especially paths that skip and later reuse Figure units.
+- Packing and palletizing retain incomplete batches separately in memory. Finished-goods yield is recorded on pallet arrival. Physical retention and accounting require Play Mode verification.
+- The five existing per-unit defect rates preserve 0% and 100% endpoints. Their configured scene values are 0%.
+- A conservative shared-conveyor boundary, per-unit admission checks, converter-route waits, order reconciliation, and final shutdown have been implemented but are not validated. In a two-order Unity Play Mode test at 5x, each source released 120 bottles; order 0 reconciled to 96 finished and 19 retained, leaving 5 missing. Several bottles were observed on the floor near the merge. The mismatch correctly prevented successful line completion. The speculative upright insertion adjustment did not resolve the loss and was removed. A separate temporary Continuous Dynamic collision test still produced a mismatch of 120 released versus 96 finished and 21 retained. That collision mode was not saved to the project. Physical material loss and all multi-order/defect scenarios still require investigation and QA; V2 is not complete.
+- After those tests, five existing side walls on the two affected conveyor sections were raised while preserving their horizontal footprint. A separate scene backup was created; actual effectiveness is unverified because the Unity MCP stopped responding before the next Play Mode test. Final reconciliation was also reordered to check conveyor WIP before reporting a quantity mismatch.
+
 > Volatile document. Update whenever a design is finalized or implementation materially changes.
 > Always re-check current repository HEAD before implementation.
 
