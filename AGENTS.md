@@ -11,6 +11,8 @@ For the shared response format, use `ForAgent/Skills/Shared/AnswerFormat/Current
 
 Use `ForAgent/Skills/Active.md` as the role-aware Skill manifest. Load only the listed current Skill files relevant to the task; do not scan every Skill folder or its History by default.
 
+Before role-dependent work, every Design or Implementation Agent, including delegated agents, must first read `ForAgent/Skills/Shared/ContextLoading/Current.md` and follow its loading rules. When delegating, include this first-read instruction and the applicable role in the task message; do not assume conversation history or instructions are inherited.
+
 When the user has not explicitly selected a role, do not silently choose Design Agent or Implementation Agent. Explain the applicable role options and ask whether to use the current role, switch roles, or add/use another Agent session before starting role-dependent work.
 
 ## Shared source of truth
